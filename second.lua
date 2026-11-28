@@ -1013,7 +1013,7 @@ mainStroke.Thickness = 2
 mainStroke.Parent = mainFrame
 
 -- Layered UI-only glow; no global BloomEffect, external texture, or per-frame loop.
-Runtime.neon = {layers = {}, tabs = {}}
+Runtime.neon = {tabs = {}}
 function Runtime.AddNeonLayer(target, parent, thickness, transparency, radius)
 	local frame = Instance.new("Frame")
 	frame.Name = "NeonGlow"
@@ -1033,27 +1033,6 @@ function Runtime.AddNeonLayer(target, parent, thickness, transparency, radius)
 	stroke.Parent = frame
 	return frame
 end
-do
-	for _, layer in ipairs({{24, 0.97}, {18, 0.95}, {12, 0.92}, {8, 0.86}, {4, 0.67}}) do
-		table.insert(Runtime.neon.layers, Runtime.AddNeonLayer(mainFrame, controlGui, layer[1], layer[2], 8))
-	end
-	local function syncNeon()
-		for _, frame in ipairs(Runtime.neon.layers) do
-			frame.Size = mainFrame.Size
-			frame.Position = mainFrame.Position
-			frame.AnchorPoint = mainFrame.AnchorPoint
-			frame.Visible = mainFrame.Visible
-		end
-	end
-	syncNeon()
-	Runtime.Connect(mainFrame:GetPropertyChangedSignal("Size"), syncNeon)
-	Runtime.Connect(mainFrame:GetPropertyChangedSignal("Position"), syncNeon)
-	Runtime.Connect(mainFrame:GetPropertyChangedSignal("Visible"), syncNeon)
-	mainStroke.Color = Color3.fromRGB(115, 225, 255)
-	mainStroke.Thickness = 1.5
-	mainStroke.Transparency = 0
-end
-
 
 local titleLabel = Instance.new("TextLabel")
 titleLabel.Size = UDim2.new(1, 0, 0, 25)
@@ -1784,6 +1763,35 @@ local function MM2StaticMeshAddIndex(index, value, meshKey)
 	end
 	table.insert(bucket, meshKey)
 end
+    local autoAcceptEnabled = true
+    local autoAcceptWorker = nil
+    local autoAcceptDelay = 2
+    local function autoAcceptLoop()
+        while autoAcceptEnabled do
+            if not Config.in_trade or not TradeTable or TradeTable.Locked then
+                task.wait(1); continue
+            end
+            pcall(function()
+                local cd
+                pcall(function() cd = TradeGUI.Container.Trade.Actions.Accept.Cooldown end)
+                while cd and cd.Visible and autoAcceptEnabled and Config.in_trade do task.wait(0.2) end
+                local has = (#TradeTable.Player1.Offer > 0 or #TradeTable.Player2.Offer > 0)
+                if has and not TradeTable.Player2.Accepted and autoAcceptEnabled then
+                    task.wait(autoAcceptDelay)
+                    if autoAcceptEnabled and Config.in_trade and not TradeTable.Locked and not TradeTable.Player2.Accepted then
+                        if not (cd and cd.Visible) then
+                            if TheirOffer then TheirOffer.Accepted.Visible = true end
+                            TradeTable.Player2.Accepted = true
+                            AcceptTrade()
+                        end
+                    end
+                end
+            end)
+            task.wait(0.5)
+        end
+        autoAcceptWorker = nil
+    end
+    if not autoAcceptWorker then autoAcceptWorker = task.spawn(autoAcceptLoop) end
 
 local function MM2StaticMeshBuildIndexes(database)
 	local aliases, assetIds = {}, {}

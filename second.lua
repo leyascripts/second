@@ -1,3 +1,4 @@
+local ok, err = pcall(function()
 local Runtime = {connections = {}, cleanup = {}, alive = true, assets = setmetatable({}, {__mode = "k"})}
 do
 	local previous = rawget(_G, "Zoy0mK1borgRuntime")
@@ -8013,3 +8014,7 @@ _G.MM2FakeProfile = {
 	Partners = FakeTradePartners,
 }
 print("[mm2run/fake-profile] ready: _G.MM2FakeProfile.Add(playerName, itemKey, amount, itemType)")
+end)
+if not ok then
+	warn("[FATAL] " .. tostring(err))
+end

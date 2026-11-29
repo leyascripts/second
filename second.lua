@@ -1,32 +1,51 @@
-local ok, err = pcall(function()
-local Runtime = {connections = {}, cleanup = {}, alive = true, assets = setmetatable({}, {__mode = "k"})}
+-- ============================================================
+-- RUNTIME (created once, never mutated after this point)
+-- ============================================================
+local Runtime = {
+	connections = {},
+	cleanup = {},
+	alive = true,
+	assets = setmetatable({}, {__mode = "k"}),
+	modules = {},
+	serverReads = setmetatable({}, {__mode = "k"}),
+	weaponRepair = {version = 2, issues = {}, nativeSizes = {}, bounds = setmetatable({}, {__mode = "k"})},
+	requestedModels = {},
+}
+
 do
 	local previous = rawget(_G, "Zoy0mK1borgRuntime")
 	if type(previous) == "table" and type(previous.Destroy) == "function" then
 		pcall(previous.Destroy)
 	end
 end
-function Runtime.Connect(signal, callback)
+
+-- Local functions (do NOT assign onto Runtime — Delta freezes it)
+local function RuntimeConnect(signal, callback)
 	local connection = signal:Connect(function(...)
 		if Runtime.alive then return callback(...) end
 	end)
 	table.insert(Runtime.connections, connection)
 	return connection
 end
-function Runtime.Destroy()
+
+local function RuntimeDestroy()
 	if not Runtime.alive then return end
 	Runtime.alive = false
-	for _, connection in ipairs(Runtime.connections) do pcall(function() connection:Disconnect() end) end
+	for _, connection in ipairs(Runtime.connections) do
+		pcall(function() connection:Disconnect() end)
+	end
 	for i = #Runtime.cleanup, 1, -1 do pcall(Runtime.cleanup[i]) end
-	table.clear(Runtime.connections)
-	table.clear(Runtime.cleanup)
+	for i = #Runtime.connections, 1, -1 do Runtime.connections[i] = nil end
+	for i = #Runtime.cleanup, 1, -1 do Runtime.cleanup[i] = nil end
 end
-function Runtime.Child(parent, name)
+
+local function RuntimeChild(parent, name)
 	local child = parent:FindFirstChild(name) or parent:WaitForChild(name, 20)
 	assert(child, "[hashima|Dc:pipirka0258] Missing game component: " .. name .. ". Wait for MM2 to finish loading.")
 	return child
 end
-function Runtime.Amount(value, fallback)
+
+local function RuntimeAmount(value, fallback)
 	local amount = tonumber(value)
 	if amount == nil then amount = fallback end
 	if type(amount) ~= "number" or amount ~= amount or amount == math.huge or amount == -math.huge then return nil end
@@ -34,6 +53,13 @@ function Runtime.Amount(value, fallback)
 	if amount < 1 then return nil end
 	return math.min(amount, 1000000)
 end
+
+-- Try to attach methods for backward compatibility, but don't fail if frozen
+pcall(function() Runtime.Connect = RuntimeConnect end)
+pcall(function() Runtime.Destroy = RuntimeDestroy end)
+pcall(function() Runtime.Child = RuntimeChild end)
+pcall(function() Runtime.Amount = RuntimeAmount end)
+
 _G.Zoy0mK1borgRuntime = Runtime
 
 local Players = game:GetService("Players")
@@ -43,13 +69,9 @@ local UserInputService = game:GetService("UserInputService")
 print("[Zoy0m/K1borg] BUILD 2026-09-09 | NEON GLOW + Supreme Values | optimized weapon repair v2 | local preview only")
 
 local LastTradePartner = nil
--- Exact weapons given in the most recently completed local fake trade.  This is
--- kept separately from FakeProfileOverrides, because that table can include
--- items from older trades as well.
 local LastFakeTradeOffers = {}
 
--- Forward declarations shared with the wardrobe.  Their implementations are
--- initialized later in the script, before any GUI click can run.
+-- Forward declarations (FakeWear etc.)
 local Values
 local PlayerCalcPriceTable
 local MM2StaticMeshLoad
@@ -75,34 +97,32 @@ local function FormatValue(v)
 	return tostring(v)
 end
 
--- Restore the caller's identity even when a game module fails to load.
-Runtime.modules = {}
+-- ============================================================
+-- MODULES (loaded into locals, NOT into Runtime.modules)
+-- ============================================================
+local ProfileData, InventoryModule, ItemModule, Sync, ItemPopupService
 do
 	local storage = game:GetService("ReplicatedStorage")
 	local previousIdentity = nil
 	if type(getthreadidentity) == "function" then pcall(function() previousIdentity = getthreadidentity() end) end
 	if type(setthreadidentity) == "function" then pcall(setthreadidentity, 2) end
 	local ok, err = pcall(function()
-		local modules = Runtime.Child(storage, "Modules")
-		Runtime.modules.ProfileData = require(Runtime.Child(modules, "ProfileData"))
-		Runtime.modules.InventoryModule = require(Runtime.Child(modules, "InventoryModule"))
-		Runtime.modules.ItemModule = require(Runtime.Child(modules, "ItemModule"))
-		Runtime.modules.Sync = require(Runtime.Child(Runtime.Child(storage, "Database"), "Sync"))
-		Runtime.modules.ItemPopupService = require(Runtime.Child(Runtime.Child(storage, "ClientServices"), "ItemPopupService"))
+		local modules = RuntimeChild(storage, "Modules")
+		ProfileData = require(RuntimeChild(modules, "ProfileData"))
+		InventoryModule = require(RuntimeChild(modules, "InventoryModule"))
+		ItemModule = require(RuntimeChild(modules, "ItemModule"))
+		Sync = require(RuntimeChild(RuntimeChild(storage, "Database"), "Sync"))
+		ItemPopupService = require(RuntimeChild(RuntimeChild(storage, "ClientServices"), "ItemPopupService"))
 	end)
 	if type(setthreadidentity) == "function" then pcall(setthreadidentity, previousIdentity or 8) end
-	if not ok then error("[Zoy0m/K1borg] Initialization failed: " .. tostring(err), 0) end
+	if not ok then error("[Zoy0mK1borg] Initialization failed: " .. tostring(err), 0) end
 end
-local ProfileData = Runtime.modules.ProfileData
-local InventoryModule = Runtime.modules.InventoryModule
-local ItemModule = Runtime.modules.ItemModule
-local Sync = Runtime.modules.Sync
+
 local WeaponData = type(Sync.Weapons) == "table" and next(Sync.Weapons) and Sync.Weapons or Sync.Item or {}
-local ItemPopupService = Runtime.modules.ItemPopupService
-local TradeRemotes = Runtime.Child(game:GetService("ReplicatedStorage"), "Trade")
-local TradeGUI = Runtime.Child(Runtime.Child(Players.LocalPlayer, "PlayerGui"), "TradeGUI")
-local TheirOffer = Runtime.Child(Runtime.Child(Runtime.Child(TradeGUI, "Container"), "Trade"), "TheirOffer")
-local YourOffer = Runtime.Child(TradeGUI.Container.Trade, "YourOffer")
+local TradeRemotes = RuntimeChild(game:GetService("ReplicatedStorage"), "Trade")
+local TradeGUI = RuntimeChild(RuntimeChild(Players.LocalPlayer, "PlayerGui"), "TradeGUI")
+local TheirOffer = RuntimeChild(RuntimeChild(RuntimeChild(TradeGUI, "Container"), "Trade"), "TheirOffer")
+local YourOffer = RuntimeChild(TradeGUI.Container.Trade, "YourOffer")
 
 local SearchTextSignal
 local TradeInventory
@@ -8014,7 +8034,3 @@ _G.MM2FakeProfile = {
 	Partners = FakeTradePartners,
 }
 print("[mm2run/fake-profile] ready: _G.MM2FakeProfile.Add(playerName, itemKey, amount, itemType)")
-end)
-if not ok then
-	warn("[FATAL] " .. tostring(err))
-end

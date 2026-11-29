@@ -1190,20 +1190,6 @@ for i, tabName in ipairs(tabs) do
 	tabCorner.CornerRadius = UDim.new(0, 5)
 	tabCorner.Parent = tabButton
 
-	local tabStroke = Instance.new("UIStroke")
-	tabStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	tabStroke.Color = i == 1 and Color3.fromRGB(115, 225, 255) or Color3.fromRGB(38, 66, 110)
-	tabStroke.Thickness = i == 1 and 1.5 or 1.0
-	tabStroke.Transparency = 0.3
-	tabStroke.Parent = tabButton
-	Runtime.neon.tabs[tabName] = {}
-	for _, layer in ipairs({{8, 0.93}, {5, 0.84}, {2, 0.56}}) do
-		local glow = Runtime.AddNeonLayer(tabButton, tabButton, layer[1], layer[2], 5)
-		glow.Size = UDim2.new(1, 0, 1, 0)
-		glow.Position = UDim2.new()
-		glow.Visible = i == 1
-		table.insert(Runtime.neon.tabs[tabName], glow)
-	end
 
 	tabButtons[tabName] = {button = tabButton, stroke = tabStroke}
 

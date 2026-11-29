@@ -1,51 +1,31 @@
--- ============================================================
--- RUNTIME (created once, never mutated after this point)
--- ============================================================
-local Runtime = {
-	connections = {},
-	cleanup = {},
-	alive = true,
-	assets = setmetatable({}, {__mode = "k"}),
-	modules = {},
-	serverReads = setmetatable({}, {__mode = "k"}),
-	weaponRepair = {version = 2, issues = {}, nativeSizes = {}, bounds = setmetatable({}, {__mode = "k"})},
-	requestedModels = {},
-}
-
+local Runtime = {connections = {}, cleanup = {}, alive = true, assets = setmetatable({}, {__mode = "k"})}
 do
 	local previous = rawget(_G, "Zoy0mK1borgRuntime")
 	if type(previous) == "table" and type(previous.Destroy) == "function" then
 		pcall(previous.Destroy)
 	end
 end
-
--- Local functions (do NOT assign onto Runtime — Delta freezes it)
-local function RuntimeConnect(signal, callback)
+function Runtime.Connect(signal, callback)
 	local connection = signal:Connect(function(...)
 		if Runtime.alive then return callback(...) end
 	end)
 	table.insert(Runtime.connections, connection)
 	return connection
 end
-
-local function RuntimeDestroy()
+function Runtime.Destroy()
 	if not Runtime.alive then return end
 	Runtime.alive = false
-	for _, connection in ipairs(Runtime.connections) do
-		pcall(function() connection:Disconnect() end)
-	end
+	for _, connection in ipairs(Runtime.connections) do pcall(function() connection:Disconnect() end) end
 	for i = #Runtime.cleanup, 1, -1 do pcall(Runtime.cleanup[i]) end
-	for i = #Runtime.connections, 1, -1 do Runtime.connections[i] = nil end
-	for i = #Runtime.cleanup, 1, -1 do Runtime.cleanup[i] = nil end
+	table.clear(Runtime.connections)
+	table.clear(Runtime.cleanup)
 end
-
-local function RuntimeChild(parent, name)
+function Runtime.Child(parent, name)
 	local child = parent:FindFirstChild(name) or parent:WaitForChild(name, 20)
 	assert(child, "[hashima|Dc:pipirka0258] Missing game component: " .. name .. ". Wait for MM2 to finish loading.")
 	return child
 end
-
-local function RuntimeAmount(value, fallback)
+function Runtime.Amount(value, fallback)
 	local amount = tonumber(value)
 	if amount == nil then amount = fallback end
 	if type(amount) ~= "number" or amount ~= amount or amount == math.huge or amount == -math.huge then return nil end
@@ -53,14 +33,7 @@ local function RuntimeAmount(value, fallback)
 	if amount < 1 then return nil end
 	return math.min(amount, 1000000)
 end
-
--- Try to attach methods for backward compatibility, but don't fail if frozen
-pcall(function() Runtime.Connect = RuntimeConnect end)
-pcall(function() Runtime.Destroy = RuntimeDestroy end)
-pcall(function() Runtime.Child = RuntimeChild end)
-pcall(function() Runtime.Amount = RuntimeAmount end)
-
-pcall(function() _G.Zoy0mK1borgRuntime = Runtime end)
+_G.Zoy0mK1borgRuntime = Runtime
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
@@ -69,13 +42,15 @@ local UserInputService = game:GetService("UserInputService")
 print("[Zoy0m/K1borg] BUILD 2026-09-09 | NEON GLOW + Supreme Values | optimized weapon repair v2 | local preview only")
 
 local LastTradePartner = nil
+-- Exact weapons given in the most recently completed local fake trade.  This is
+-- kept separately from FakeProfileOverrides, because that table can include
+-- items from older trades as well.
 local LastFakeTradeOffers = {}
 
--- Forward declarations (FakeWear etc.)
+-- Forward declarations shared with the wardrobe.  Their implementations are
+-- initialized later in the script, before any GUI click can run.
 local Values
 local PlayerCalcPriceTable
-local MM2StaticMeshLoad
-local MM2StaticMeshResolve
 local normalizeWeaponName
 local RebuildValuesIndex
 local LookupMarketValueForWeapon
@@ -97,32 +72,34 @@ local function FormatValue(v)
 	return tostring(v)
 end
 
--- ============================================================
--- MODULES (loaded into locals, NOT into Runtime.modules)
--- ============================================================
-local ProfileData, InventoryModule, ItemModule, Sync, ItemPopupService
+-- Restore the caller's identity even when a game module fails to load.
+Runtime.modules = {}
 do
 	local storage = game:GetService("ReplicatedStorage")
 	local previousIdentity = nil
 	if type(getthreadidentity) == "function" then pcall(function() previousIdentity = getthreadidentity() end) end
 	if type(setthreadidentity) == "function" then pcall(setthreadidentity, 2) end
 	local ok, err = pcall(function()
-		local modules = RuntimeChild(storage, "Modules")
-		ProfileData = require(RuntimeChild(modules, "ProfileData"))
-		InventoryModule = require(RuntimeChild(modules, "InventoryModule"))
-		ItemModule = require(RuntimeChild(modules, "ItemModule"))
-		Sync = require(RuntimeChild(RuntimeChild(storage, "Database"), "Sync"))
-		ItemPopupService = require(RuntimeChild(RuntimeChild(storage, "ClientServices"), "ItemPopupService"))
+		local modules = Runtime.Child(storage, "Modules")
+		Runtime.modules.ProfileData = require(Runtime.Child(modules, "ProfileData"))
+		Runtime.modules.InventoryModule = require(Runtime.Child(modules, "InventoryModule"))
+		Runtime.modules.ItemModule = require(Runtime.Child(modules, "ItemModule"))
+		Runtime.modules.Sync = require(Runtime.Child(Runtime.Child(storage, "Database"), "Sync"))
+		Runtime.modules.ItemPopupService = require(Runtime.Child(Runtime.Child(storage, "ClientServices"), "ItemPopupService"))
 	end)
 	if type(setthreadidentity) == "function" then pcall(setthreadidentity, previousIdentity or 8) end
-	if not ok then error("[Zoy0mK1borg] Initialization failed: " .. tostring(err), 0) end
+	if not ok then error("[Zoy0m/K1borg] Initialization failed: " .. tostring(err), 0) end
 end
-
+local ProfileData = Runtime.modules.ProfileData
+local InventoryModule = Runtime.modules.InventoryModule
+local ItemModule = Runtime.modules.ItemModule
+local Sync = Runtime.modules.Sync
 local WeaponData = type(Sync.Weapons) == "table" and next(Sync.Weapons) and Sync.Weapons or Sync.Item or {}
-local TradeRemotes = RuntimeChild(game:GetService("ReplicatedStorage"), "Trade")
-local TradeGUI = RuntimeChild(RuntimeChild(Players.LocalPlayer, "PlayerGui"), "TradeGUI")
-local TheirOffer = RuntimeChild(RuntimeChild(RuntimeChild(TradeGUI, "Container"), "Trade"), "TheirOffer")
-local YourOffer = RuntimeChild(TradeGUI.Container.Trade, "YourOffer")
+local ItemPopupService = Runtime.modules.ItemPopupService
+local TradeRemotes = Runtime.Child(game:GetService("ReplicatedStorage"), "Trade")
+local TradeGUI = Runtime.Child(Runtime.Child(Players.LocalPlayer, "PlayerGui"), "TradeGUI")
+local TheirOffer = Runtime.Child(Runtime.Child(Runtime.Child(TradeGUI, "Container"), "Trade"), "TheirOffer")
+local YourOffer = Runtime.Child(TradeGUI.Container.Trade, "YourOffer")
 
 local SearchTextSignal
 local TradeInventory
@@ -1007,14 +984,12 @@ end
 local controlGui = Instance.new("ScreenGui")
 controlGui.Name = "__MM2ControlMenu"
 controlGui:SetAttribute("MM2ManagedMenu", true)
-controlGui.ResetOnSpawn = true
+controlGui.ResetOnSpawn = false
 controlGui.DisplayOrder = 999999999
 controlGui.Enabled = true
 do
 	local ok = pcall(function() controlGui.Parent = game:GetService("CoreGui") end)
-	if not ok or not controlGui.Parent then
-		controlGui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
-	end
+	if not ok then controlGui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui") end
 end
 table.insert(Runtime.cleanup, function() if controlGui.Parent then controlGui:Destroy() end end)
 
@@ -1036,6 +1011,28 @@ mainStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 mainStroke.Color = Color3.fromRGB(32, 144, 255)
 mainStroke.Thickness = 2
 mainStroke.Parent = mainFrame
+
+-- Layered UI-only glow; no global BloomEffect, external texture, or per-frame loop.
+Runtime.neon = {tabs = {}}
+function Runtime.AddNeonLayer(target, parent, thickness, transparency, radius)
+	local frame = Instance.new("Frame")
+	frame.Name = "NeonGlow"
+	frame.BackgroundTransparency = 1
+	frame.BorderSizePixel = 0
+	frame.Active = false
+	frame.ZIndex = target.ZIndex
+	frame.Parent = parent
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, radius)
+	corner.Parent = frame
+	local stroke = Instance.new("UIStroke")
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Color = Color3.fromRGB(0, 155, 255)
+	stroke.Thickness = thickness
+	stroke.Transparency = transparency
+	stroke.Parent = frame
+	return frame
+end
 
 local titleLabel = Instance.new("TextLabel")
 titleLabel.Size = UDim2.new(1, 0, 0, 25)
@@ -1173,6 +1170,7 @@ function setActiveTab(tabName)
 
 	for name, data in pairs(tabButtons) do
 		local isActive = name == tabName
+		for _, glow in ipairs(Runtime.neon.tabs[name] or {}) do glow.Visible = isActive end
 		TweenService:Create(data.button, TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
 			BackgroundColor3 = isActive and Color3.fromRGB(20, 53, 100) or Color3.fromRGB(17, 29, 52)
 		}):Play()
@@ -1213,12 +1211,20 @@ for i, tabName in ipairs(tabs) do
 	tabCorner.CornerRadius = UDim.new(0, 5)
 	tabCorner.Parent = tabButton
 
-
 	local tabStroke = Instance.new("UIStroke")
 	tabStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	tabStroke.Color = (i == 1) and Color3.fromRGB(115, 225, 255) or Color3.fromRGB(38, 66, 110)
-	tabStroke.Thickness = (i == 1) and 1.5 or 1.0
+	tabStroke.Color = i == 1 and Color3.fromRGB(115, 225, 255) or Color3.fromRGB(38, 66, 110)
+	tabStroke.Thickness = i == 1 and 1.5 or 1.0
+	tabStroke.Transparency = 0.3
 	tabStroke.Parent = tabButton
+	Runtime.neon.tabs[tabName] = {}
+	for _, layer in ipairs({{8, 0.93}, {5, 0.84}, {2, 0.56}}) do
+		local glow = Runtime.AddNeonLayer(tabButton, tabButton, layer[1], layer[2], 5)
+		glow.Size = UDim2.new(1, 0, 1, 0)
+		glow.Position = UDim2.new()
+		glow.Visible = i == 1
+		table.insert(Runtime.neon.tabs[tabName], glow)
+	end
 
 	tabButtons[tabName] = {button = tabButton, stroke = tabStroke}
 
@@ -1806,7 +1812,7 @@ local function MM2StaticMeshBuildIndexes(database)
 	MM2StaticMeshState.assetIds = assetIds
 end
 
-function MM2StaticMeshLoad()
+local function MM2StaticMeshLoad()
 	if MM2StaticMeshState.loaded and type(MM2StaticMeshState.data) == "table" then
 		return MM2StaticMeshState.data
 	end
@@ -1956,7 +1962,7 @@ local function MM2StaticMeshChoose(database, keys, wantedType, wantedChroma, wan
 	return bestKey
 end
 
-function MM2StaticMeshResolve(itemKey)
+local function MM2StaticMeshResolve(itemKey)
 	local database = MM2StaticMeshLoad()
 	if not database then return nil end
 	local live = WeaponData[itemKey]
@@ -2365,12 +2371,7 @@ local MM2TemplateCache = game:GetService("ReplicatedStorage"):FindFirstChild("__
 if not MM2TemplateCache or not MM2TemplateCache:IsA("Folder") then
 	MM2TemplateCache = Instance.new("Folder")
 	MM2TemplateCache.Name = "__MM2RealWeaponTemplateCache_v2"
-	local ok = pcall(function()
-		MM2TemplateCache.Parent = game:GetService("ReplicatedStorage")
-	end)
-	if not ok or not MM2TemplateCache.Parent then
-		MM2TemplateCache.Parent = workspace
-	end
+	MM2TemplateCache.Parent = game:GetService("ReplicatedStorage")
 end
 
 Runtime.requestedModels = {}
@@ -5749,84 +5750,15 @@ local SpawnerHighTierSet = {
 	Unique = true, Classic = true, Legendary = true, Vintage = true,
 }
 
+-- Use exact MM2 item keys resolved for the current >=50 list.  Matching only
+-- by a Chroma's stripped display name could accidentally admit its cheaper
+-- regular counterpart into the spawner.
 local SpawnerAllowKeys = {}
-local SpawnerAllowBuilt = false
-
--- Разрешённые редкости + отдельные исключения по ключу/имени.
-local SpawnerAllowedRarities = {
-	Godly = true,
-	Ancient = true,
-}
--- Corrupt в MM2 хранится под ключом "Sorry" и имеет rarity "Unique".
-local SpawnerAllowedKeys = {
-	Sorry = true,      -- Corrupt
-	Corrupt = true,    -- на случай, если в каталоге ключ именно "Corrupt"
-}
-
--- Блок-лист: эти ключи/имена не попадут в спавнер, даже если редкость и меш подходят.
-local SpawnerBlockedKeys = {
-	-- точный ключ Nik's Scythe из WeaponData (впиши после проверки в консоли)
-	-- ["NiksScythe"] = true,
-}
-local SpawnerBlockedNames = {
-	["nik's scythe"] = true,
-	["niks scythe"] = true,
-	["nik's_scythe"] = true,
-}
-
-local function SpawnerNormalizeName(value)
-	return string.lower(tostring(value or "")):gsub("%s+", " ")
-end
-
-local function SpawnerIsBlocked(key, name)
-	if SpawnerBlockedKeys[key] then return true end
-	local n = SpawnerNormalizeName(name)
-	return SpawnerBlockedNames[n] == true
-end
-
--- Отсекаем "???" в ключе, имени или ItemName.
-local function SpawnerIsPlaceholder(key, name, itemName)
-	local function hasQ(value)
-		return string.find(string.lower(tostring(value or "")), "???", 1, true) ~= nil
-	end
-	return hasQ(key) or hasQ(name) or hasQ(itemName)
-end
-
-local function BuildSpawnerAllowList()
-	if SpawnerAllowBuilt then return end
-	SpawnerAllowBuilt = true
-
-	if type(MM2StaticMeshLoad) ~= "function" or type(MM2StaticMeshResolve) ~= "function" then
-		warn("[mm2run/spawner] mesh functions not in scope; spawner disabled")
-		return
-	end
-
-	local database = MM2StaticMeshLoad()
-	if not database then
-		warn("[mm2run/spawner] mesh database unavailable; spawner will be empty")
-		return
-	end
-
-	for _, entry in ipairs(WeaponCatalog) do
-		local allowed = SpawnerAllowedRarities[entry.rarity] == true
-			or SpawnerAllowedKeys[entry.key] == true
-		if allowed
-			and not SpawnerIsPlaceholder(entry.key, entry.name, entry.ItemName)
-			and not SpawnerIsBlocked(entry.key, entry.name) then
-			local meshKey = MM2StaticMeshResolve(entry.key)
-			if meshKey then
-				SpawnerAllowKeys[entry.key] = true
-			end
-		end
-	end
-
-	local count = 0
-	for _ in pairs(SpawnerAllowKeys) do count = count + 1 end
-	print(("[mm2run/spawner] allowed %d weapons (Godly + Ancient + Corrupt, no ???, no Nik's Scythe)"):format(count))
+for _, entry in ipairs(allWeaponsList) do
+	SpawnerAllowKeys[entry.key] = true
 end
 
 local function _isSpawnerAllowed(itemKey)
-	BuildSpawnerAllowList()
 	return SpawnerAllowKeys[itemKey] == true
 end
 
@@ -5974,95 +5906,81 @@ do
 end
 
 local spawnerButtons = {}
-task.spawn(function()
-	BuildSpawnerAllowList()
-	if not Runtime.alive then return end
+for _, entry in ipairs(WeaponCatalog) do
+	local wKey = entry.key
+	local wData = WeaponData[wKey]
+	if not _isSpawnerAllowed(wKey) then continue end
+	local baseColor = RarityTint[entry.rarity] or RarityTint.Common
+	local tradable = _isTradable(wData)
+	local label = entry.name .. (entry.chroma and " [Chroma]" or "")
+		.. "   (" .. entry.rarity .. " " .. entry.type .. ")"
+		.. (tradable and "" or " [LOCKED]")
 
-	for _, entry in ipairs(WeaponCatalog) do
-		if not Runtime.alive then return end
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, -6, 0, 22)
+	btn.BackgroundColor3 = baseColor
+	btn.BackgroundTransparency = tradable and 0.2 or 0.6
+	btn.Text = label
+	btn.Font = Enum.Font.SourceSans
+	btn.TextSize = 12
+	btn.TextColor3 = tradable and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(180, 180, 180)
+	btn.TextXAlignment = Enum.TextXAlignment.Left
+	btn.TextTruncate = Enum.TextTruncate.AtEnd
+	btn.Parent = spawnerScrollFrame
 
-		local wKey = entry.key
-		local wData = WeaponData[wKey]
-		if not _isSpawnerAllowed(wKey) then continue end
+	local btnPad = Instance.new("UIPadding")
+	btnPad.PaddingLeft = UDim.new(0, 6)
+	btnPad.PaddingRight = UDim.new(0, 6)
+	btnPad.Parent = btn
 
-		local baseColor = RarityTint[entry.rarity] or RarityTint.Common
-		local tradable = _isTradable(wData)
-		local label = entry.name .. (entry.chroma and " [Chroma]" or "")
-			.. "   (" .. entry.rarity .. " " .. entry.type .. ")"
-			.. (tradable and "" or " [LOCKED]")
+	local btnCorner = Instance.new("UICorner")
+	btnCorner.CornerRadius = UDim.new(0, 4)
+	btnCorner.Parent = btn
 
-		local btn = Instance.new("TextButton")
-		btn.Size = UDim2.new(1, -6, 0, 22)
-		btn.BackgroundColor3 = baseColor
-		btn.BackgroundTransparency = tradable and 0.2 or 0.6
-		btn.Text = label
-		btn.Font = Enum.Font.SourceSans
-		btn.TextSize = 12
-		btn.TextColor3 = tradable and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(180, 180, 180)
-		btn.TextXAlignment = Enum.TextXAlignment.Left
-		btn.TextTruncate = Enum.TextTruncate.AtEnd
-		btn.Parent = spawnerScrollFrame
+	btn.MouseEnter:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = baseColor:Lerp(Color3.fromRGB(255, 255, 255), 0.25)}):Play()
+	end)
+	btn.MouseLeave:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = baseColor}):Play()
+	end)
 
-		local btnPad = Instance.new("UIPadding")
-		btnPad.PaddingLeft = UDim.new(0, 6)
-		btnPad.PaddingRight = UDim.new(0, 6)
-		btnPad.Parent = btn
+	btn.MouseButton1Click:Connect(function()
+		local typed = Runtime.Amount(SpawnerAmountBox.Text, nil)
+		local amt
+		if typed and typed > 0 then
+			amt = typed
+		else
+			amt = _randomAmount(entry.rarity, false)
+		end
+		SpawnItem(wKey, amt, "Weapons")
 
-		local btnCorner = Instance.new("UICorner")
-		btnCorner.CornerRadius = UDim.new(0, 4)
-		btnCorner.Parent = btn
+		local extraMsg = ""
+		if entry.chroma then
+			local basic = _findBasicCounterpart(entry)
+			if basic then
+				local basicAmt
+				if typed and typed > 0 then
+					basicAmt = typed
+				else
+					basicAmt = _randomAmount(basic.rarity, false)
+				end
+				SpawnItem(basic.key, basicAmt, "Weapons")
+				extraMsg = (" + %s x%d"):format(basic.name, basicAmt)
+				print(("[mm2run/spawner] auto-spawned basic counterpart: %s x%d"):format(basic.name, basicAmt))
+			end
+		end
 
-		btn.MouseEnter:Connect(function()
-			TweenService:Create(btn, TweenInfo.new(0.15), {
-				BackgroundColor3 = baseColor:Lerp(Color3.fromRGB(255, 255, 255), 0.25)
-			}):Play()
-		end)
-		btn.MouseLeave:Connect(function()
+		spawnerStatusLabel.Text = ("Spawned %s x%d%s"):format(entry.name, amt, extraMsg)
+		spawnerStatusLabel.TextColor3 = Color3.fromRGB(96, 194, 255)
+		TweenService:Create(btn, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(27, 104, 197)}):Play()
+		task.delay(0.2, function()
 			TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = baseColor}):Play()
 		end)
+	end)
 
-		btn.MouseButton1Click:Connect(function()
-			local typed = Runtime.Amount(SpawnerAmountBox.Text, nil)
-			local amt
-			if typed and typed > 0 then
-				amt = typed
-			else
-				amt = _randomAmount(entry.rarity, false)
-			end
-			SpawnItem(wKey, amt, "Weapons")
+	spawnerButtons[#spawnerButtons + 1] = {button = btn, entry = entry, tradable = tradable}
+end
 
-			local extraMsg = ""
-			if entry.chroma then
-				local basic = _findBasicCounterpart(entry)
-				if basic then
-					local basicAmt
-					if typed and typed > 0 then
-						basicAmt = typed
-					else
-						basicAmt = _randomAmount(basic.rarity, false)
-					end
-					SpawnItem(basic.key, basicAmt, "Weapons")
-					extraMsg = (" + %s x%d"):format(basic.name, basicAmt)
-					print(("[mm2run/spawner] auto-spawned basic counterpart: %s x%d"):format(basic.name, basicAmt))
-				end
-			end
-
-			spawnerStatusLabel.Text = ("Spawned %s x%d%s"):format(entry.name, amt, extraMsg)
-			spawnerStatusLabel.TextColor3 = Color3.fromRGB(96, 194, 255)
-			TweenService:Create(btn, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(27, 104, 197)}):Play()
-			task.delay(0.2, function()
-				TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = baseColor}):Play()
-			end)
-		end)
-
-		spawnerButtons[#spawnerButtons + 1] = {button = btn, entry = entry, tradable = tradable}
-
-		-- Не блокируем кадр при большом каталоге
-		if #spawnerButtons % 25 == 0 then task.wait() end
-	end
-
-	print(("[mm2run/spawner] built %d buttons"):format(#spawnerButtons))
-end)
 SpawnerSearchBox:GetPropertyChangedSignal("Text"):Connect(function()
 	local q = string.lower(SpawnerSearchBox.Text or "")
 	for _, info in ipairs(spawnerButtons) do

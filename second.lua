@@ -1014,28 +1014,6 @@ mainStroke.Color = Color3.fromRGB(32, 144, 255)
 mainStroke.Thickness = 2
 mainStroke.Parent = mainFrame
 
--- Layered UI-only glow; no global BloomEffect, external texture, or per-frame loop.
-Runtime.neon = {tabs = {}}
-function Runtime.AddNeonLayer(target, parent, thickness, transparency, radius)
-	local frame = Instance.new("Frame")
-	frame.Name = "NeonGlow"
-	frame.BackgroundTransparency = 1
-	frame.BorderSizePixel = 0
-	frame.Active = false
-	frame.ZIndex = target.ZIndex
-	frame.Parent = parent
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, radius)
-	corner.Parent = frame
-	local stroke = Instance.new("UIStroke")
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Color = Color3.fromRGB(0, 155, 255)
-	stroke.Thickness = thickness
-	stroke.Transparency = transparency
-	stroke.Parent = frame
-	return frame
-end
-
 local titleLabel = Instance.new("TextLabel")
 titleLabel.Size = UDim2.new(1, 0, 0, 25)
 titleLabel.Position = UDim2.new(0, 0, 0, 2)
@@ -1172,7 +1150,6 @@ function setActiveTab(tabName)
 
 	for name, data in pairs(tabButtons) do
 		local isActive = name == tabName
-		for _, glow in ipairs(Runtime.neon.tabs[name] or {}) do glow.Visible = isActive end
 		TweenService:Create(data.button, TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
 			BackgroundColor3 = isActive and Color3.fromRGB(20, 53, 100) or Color3.fromRGB(17, 29, 52)
 		}):Play()

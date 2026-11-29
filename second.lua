@@ -51,6 +51,8 @@ local LastFakeTradeOffers = {}
 -- initialized later in the script, before any GUI click can run.
 local Values
 local PlayerCalcPriceTable
+local MM2StaticMeshLoad
+local MM2StaticMeshResolve
 local normalizeWeaponName
 local RebuildValuesIndex
 local LookupMarketValueForWeapon
@@ -984,7 +986,7 @@ end
 local controlGui = Instance.new("ScreenGui")
 controlGui.Name = "__MM2ControlMenu"
 controlGui:SetAttribute("MM2ManagedMenu", true)
-controlGui.ResetOnSpawn = false
+controlGui.ResetOnSpawn = true
 controlGui.DisplayOrder = 999999999
 controlGui.Enabled = true
 do
@@ -1812,7 +1814,7 @@ local function MM2StaticMeshBuildIndexes(database)
 	MM2StaticMeshState.assetIds = assetIds
 end
 
-local function MM2StaticMeshLoad()
+function MM2StaticMeshLoad()
 	if MM2StaticMeshState.loaded and type(MM2StaticMeshState.data) == "table" then
 		return MM2StaticMeshState.data
 	end
@@ -1962,7 +1964,7 @@ local function MM2StaticMeshChoose(database, keys, wantedType, wantedChroma, wan
 	return bestKey
 end
 
-local function MM2StaticMeshResolve(itemKey)
+function MM2StaticMeshResolve(itemKey)
 	local database = MM2StaticMeshLoad()
 	if not database then return nil end
 	local live = WeaponData[itemKey]
@@ -5750,15 +5752,84 @@ local SpawnerHighTierSet = {
 	Unique = true, Classic = true, Legendary = true, Vintage = true,
 }
 
--- Use exact MM2 item keys resolved for the current >=50 list.  Matching only
--- by a Chroma's stripped display name could accidentally admit its cheaper
--- regular counterpart into the spawner.
 local SpawnerAllowKeys = {}
-for _, entry in ipairs(allWeaponsList) do
-	SpawnerAllowKeys[entry.key] = true
+local SpawnerAllowBuilt = false
+
+-- Разрешённые редкости + отдельные исключения по ключу/имени.
+local SpawnerAllowedRarities = {
+	Godly = true,
+	Ancient = true,
+}
+-- Corrupt в MM2 хранится под ключом "Sorry" и имеет rarity "Unique".
+local SpawnerAllowedKeys = {
+	Sorry = true,      -- Corrupt
+	Corrupt = true,    -- на случай, если в каталоге ключ именно "Corrupt"
+}
+
+-- Блок-лист: эти ключи/имена не попадут в спавнер, даже если редкость и меш подходят.
+local SpawnerBlockedKeys = {
+	-- точный ключ Nik's Scythe из WeaponData (впиши после проверки в консоли)
+	-- ["NiksScythe"] = true,
+}
+local SpawnerBlockedNames = {
+	["nik's scythe"] = true,
+	["niks scythe"] = true,
+	["nik's_scythe"] = true,
+}
+
+local function SpawnerNormalizeName(value)
+	return string.lower(tostring(value or "")):gsub("%s+", " ")
+end
+
+local function SpawnerIsBlocked(key, name)
+	if SpawnerBlockedKeys[key] then return true end
+	local n = SpawnerNormalizeName(name)
+	return SpawnerBlockedNames[n] == true
+end
+
+-- Отсекаем "???" в ключе, имени или ItemName.
+local function SpawnerIsPlaceholder(key, name, itemName)
+	local function hasQ(value)
+		return string.find(string.lower(tostring(value or "")), "???", 1, true) ~= nil
+	end
+	return hasQ(key) or hasQ(name) or hasQ(itemName)
+end
+
+local function BuildSpawnerAllowList()
+	if SpawnerAllowBuilt then return end
+	SpawnerAllowBuilt = true
+
+	if type(MM2StaticMeshLoad) ~= "function" or type(MM2StaticMeshResolve) ~= "function" then
+		warn("[mm2run/spawner] mesh functions not in scope; spawner disabled")
+		return
+	end
+
+	local database = MM2StaticMeshLoad()
+	if not database then
+		warn("[mm2run/spawner] mesh database unavailable; spawner will be empty")
+		return
+	end
+
+	for _, entry in ipairs(WeaponCatalog) do
+		local allowed = SpawnerAllowedRarities[entry.rarity] == true
+			or SpawnerAllowedKeys[entry.key] == true
+		if allowed
+			and not SpawnerIsPlaceholder(entry.key, entry.name, entry.ItemName)
+			and not SpawnerIsBlocked(entry.key, entry.name) then
+			local meshKey = MM2StaticMeshResolve(entry.key)
+			if meshKey then
+				SpawnerAllowKeys[entry.key] = true
+			end
+		end
+	end
+
+	local count = 0
+	for _ in pairs(SpawnerAllowKeys) do count = count + 1 end
+	print(("[mm2run/spawner] allowed %d weapons (Godly + Ancient + Corrupt, no ???, no Nik's Scythe)"):format(count))
 end
 
 local function _isSpawnerAllowed(itemKey)
+	BuildSpawnerAllowList()
 	return SpawnerAllowKeys[itemKey] == true
 end
 
@@ -5906,81 +5977,95 @@ do
 end
 
 local spawnerButtons = {}
-for _, entry in ipairs(WeaponCatalog) do
-	local wKey = entry.key
-	local wData = WeaponData[wKey]
-	if not _isSpawnerAllowed(wKey) then continue end
-	local baseColor = RarityTint[entry.rarity] or RarityTint.Common
-	local tradable = _isTradable(wData)
-	local label = entry.name .. (entry.chroma and " [Chroma]" or "")
-		.. "   (" .. entry.rarity .. " " .. entry.type .. ")"
-		.. (tradable and "" or " [LOCKED]")
+task.spawn(function()
+	BuildSpawnerAllowList()
+	if not Runtime.alive then return end
 
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, -6, 0, 22)
-	btn.BackgroundColor3 = baseColor
-	btn.BackgroundTransparency = tradable and 0.2 or 0.6
-	btn.Text = label
-	btn.Font = Enum.Font.SourceSans
-	btn.TextSize = 12
-	btn.TextColor3 = tradable and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(180, 180, 180)
-	btn.TextXAlignment = Enum.TextXAlignment.Left
-	btn.TextTruncate = Enum.TextTruncate.AtEnd
-	btn.Parent = spawnerScrollFrame
+	for _, entry in ipairs(WeaponCatalog) do
+		if not Runtime.alive then return end
 
-	local btnPad = Instance.new("UIPadding")
-	btnPad.PaddingLeft = UDim.new(0, 6)
-	btnPad.PaddingRight = UDim.new(0, 6)
-	btnPad.Parent = btn
+		local wKey = entry.key
+		local wData = WeaponData[wKey]
+		if not _isSpawnerAllowed(wKey) then continue end
 
-	local btnCorner = Instance.new("UICorner")
-	btnCorner.CornerRadius = UDim.new(0, 4)
-	btnCorner.Parent = btn
+		local baseColor = RarityTint[entry.rarity] or RarityTint.Common
+		local tradable = _isTradable(wData)
+		local label = entry.name .. (entry.chroma and " [Chroma]" or "")
+			.. "   (" .. entry.rarity .. " " .. entry.type .. ")"
+			.. (tradable and "" or " [LOCKED]")
 
-	btn.MouseEnter:Connect(function()
-		TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = baseColor:Lerp(Color3.fromRGB(255, 255, 255), 0.25)}):Play()
-	end)
-	btn.MouseLeave:Connect(function()
-		TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = baseColor}):Play()
-	end)
+		local btn = Instance.new("TextButton")
+		btn.Size = UDim2.new(1, -6, 0, 22)
+		btn.BackgroundColor3 = baseColor
+		btn.BackgroundTransparency = tradable and 0.2 or 0.6
+		btn.Text = label
+		btn.Font = Enum.Font.SourceSans
+		btn.TextSize = 12
+		btn.TextColor3 = tradable and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(180, 180, 180)
+		btn.TextXAlignment = Enum.TextXAlignment.Left
+		btn.TextTruncate = Enum.TextTruncate.AtEnd
+		btn.Parent = spawnerScrollFrame
 
-	btn.MouseButton1Click:Connect(function()
-		local typed = Runtime.Amount(SpawnerAmountBox.Text, nil)
-		local amt
-		if typed and typed > 0 then
-			amt = typed
-		else
-			amt = _randomAmount(entry.rarity, false)
-		end
-		SpawnItem(wKey, amt, "Weapons")
+		local btnPad = Instance.new("UIPadding")
+		btnPad.PaddingLeft = UDim.new(0, 6)
+		btnPad.PaddingRight = UDim.new(0, 6)
+		btnPad.Parent = btn
 
-		local extraMsg = ""
-		if entry.chroma then
-			local basic = _findBasicCounterpart(entry)
-			if basic then
-				local basicAmt
-				if typed and typed > 0 then
-					basicAmt = typed
-				else
-					basicAmt = _randomAmount(basic.rarity, false)
-				end
-				SpawnItem(basic.key, basicAmt, "Weapons")
-				extraMsg = (" + %s x%d"):format(basic.name, basicAmt)
-				print(("[mm2run/spawner] auto-spawned basic counterpart: %s x%d"):format(basic.name, basicAmt))
-			end
-		end
+		local btnCorner = Instance.new("UICorner")
+		btnCorner.CornerRadius = UDim.new(0, 4)
+		btnCorner.Parent = btn
 
-		spawnerStatusLabel.Text = ("Spawned %s x%d%s"):format(entry.name, amt, extraMsg)
-		spawnerStatusLabel.TextColor3 = Color3.fromRGB(96, 194, 255)
-		TweenService:Create(btn, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(27, 104, 197)}):Play()
-		task.delay(0.2, function()
+		btn.MouseEnter:Connect(function()
+			TweenService:Create(btn, TweenInfo.new(0.15), {
+				BackgroundColor3 = baseColor:Lerp(Color3.fromRGB(255, 255, 255), 0.25)
+			}):Play()
+		end)
+		btn.MouseLeave:Connect(function()
 			TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = baseColor}):Play()
 		end)
-	end)
 
-	spawnerButtons[#spawnerButtons + 1] = {button = btn, entry = entry, tradable = tradable}
-end
+		btn.MouseButton1Click:Connect(function()
+			local typed = Runtime.Amount(SpawnerAmountBox.Text, nil)
+			local amt
+			if typed and typed > 0 then
+				amt = typed
+			else
+				amt = _randomAmount(entry.rarity, false)
+			end
+			SpawnItem(wKey, amt, "Weapons")
 
+			local extraMsg = ""
+			if entry.chroma then
+				local basic = _findBasicCounterpart(entry)
+				if basic then
+					local basicAmt
+					if typed and typed > 0 then
+						basicAmt = typed
+					else
+						basicAmt = _randomAmount(basic.rarity, false)
+					end
+					SpawnItem(basic.key, basicAmt, "Weapons")
+					extraMsg = (" + %s x%d"):format(basic.name, basicAmt)
+					print(("[mm2run/spawner] auto-spawned basic counterpart: %s x%d"):format(basic.name, basicAmt))
+				end
+			end
+
+			spawnerStatusLabel.Text = ("Spawned %s x%d%s"):format(entry.name, amt, extraMsg)
+			spawnerStatusLabel.TextColor3 = Color3.fromRGB(96, 194, 255)
+			TweenService:Create(btn, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(27, 104, 197)}):Play()
+			task.delay(0.2, function()
+				TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = baseColor}):Play()
+			end)
+		end)
+
+		spawnerButtons[#spawnerButtons + 1] = {button = btn, entry = entry, tradable = tradable}
+
+		-- Не блокируем кадр при большом каталоге
+		if #spawnerButtons % 25 == 0 then task.wait() end
+	end
+
+	print(("[mm2run/spawner] built %d buttons"):format(#spawnerButtons))
+end)
 SpawnerSearchBox:GetPropertyChangedSignal("Text"):Connect(function()
 	local q = string.lower(SpawnerSearchBox.Text or "")
 	for _, info in ipairs(spawnerButtons) do

@@ -991,7 +991,9 @@ controlGui.DisplayOrder = 999999999
 controlGui.Enabled = true
 do
 	local ok = pcall(function() controlGui.Parent = game:GetService("CoreGui") end)
-	if not ok then controlGui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui") end
+	if not ok or not controlGui.Parent then
+		controlGui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	end
 end
 table.insert(Runtime.cleanup, function() if controlGui.Parent then controlGui:Destroy() end end)
 
@@ -1190,6 +1192,12 @@ for i, tabName in ipairs(tabs) do
 	tabCorner.CornerRadius = UDim.new(0, 5)
 	tabCorner.Parent = tabButton
 
+
+	local tabStroke = Instance.new("UIStroke")
+	tabStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	tabStroke.Color = (i == 1) and Color3.fromRGB(115, 225, 255) or Color3.fromRGB(38, 66, 110)
+	tabStroke.Thickness = (i == 1) and 1.5 or 1.0
+	tabStroke.Parent = tabButton
 
 	tabButtons[tabName] = {button = tabButton, stroke = tabStroke}
 
@@ -2336,7 +2344,12 @@ local MM2TemplateCache = game:GetService("ReplicatedStorage"):FindFirstChild("__
 if not MM2TemplateCache or not MM2TemplateCache:IsA("Folder") then
 	MM2TemplateCache = Instance.new("Folder")
 	MM2TemplateCache.Name = "__MM2RealWeaponTemplateCache_v2"
-	MM2TemplateCache.Parent = game:GetService("ReplicatedStorage")
+	local ok = pcall(function()
+		MM2TemplateCache.Parent = game:GetService("ReplicatedStorage")
+	end)
+	if not ok or not MM2TemplateCache.Parent then
+		MM2TemplateCache.Parent = workspace
+	end
 end
 
 Runtime.requestedModels = {}

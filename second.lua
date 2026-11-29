@@ -60,7 +60,7 @@ pcall(function() Runtime.Destroy = RuntimeDestroy end)
 pcall(function() Runtime.Child = RuntimeChild end)
 pcall(function() Runtime.Amount = RuntimeAmount end)
 
-_G.Zoy0mK1borgRuntime = Runtime
+pcall(function() _G.Zoy0mK1borgRuntime = Runtime end)
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")

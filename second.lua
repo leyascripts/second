@@ -1,6 +1,3 @@
--- Zoy0m/K1borg | 2026-09-09 | client-only visual/trade simulation.
--- Local inventory edits are NOT real items or completed server trades.
--- External assets still depend on Roblox permissions and network availability.
 local Runtime = {connections = {}, cleanup = {}, alive = true, assets = setmetatable({}, {__mode = "k"})}
 do
 	local previous = rawget(_G, "Zoy0mK1borgRuntime")
@@ -25,7 +22,7 @@ function Runtime.Destroy()
 end
 function Runtime.Child(parent, name)
 	local child = parent:FindFirstChild(name) or parent:WaitForChild(name, 20)
-	assert(child, "[Zoy0m/K1borg] Missing game component: " .. name .. ". Wait for MM2 to finish loading.")
+	assert(child, "[hashima|Dc:pipirka0258] Missing game component: " .. name .. ". Wait for MM2 to finish loading.")
 	return child
 end
 function Runtime.Amount(value, fallback)
@@ -54,6 +51,8 @@ local LastFakeTradeOffers = {}
 -- initialized later in the script, before any GUI click can run.
 local Values
 local PlayerCalcPriceTable
+local MM2StaticMeshLoad
+local MM2StaticMeshResolve
 local normalizeWeaponName
 local RebuildValuesIndex
 local LookupMarketValueForWeapon
@@ -933,6 +932,9 @@ Runtime.Connect(TradeRemotes.StartTrade.OnClientEvent, function(arg1, arg2)
 		LastTradePartner = name
 		pcall(function()
 			if PartnerUserBox then PartnerUserBox.Text = name end
+			if TradeTable and TradeTable.Player2 then
+				TradeTable.Player2.Player = name
+			end
 		end)
 		print("[mm2run] LastTradePartner recorded from StartTrade: " .. name)
 	end
@@ -954,6 +956,9 @@ pcall(function()
 					LastTradePartner = name
 					pcall(function()
 						if PartnerUserBox then PartnerUserBox.Text = name end
+						if TradeTable and TradeTable.Player2 then
+							TradeTable.Player2.Player = name
+						end
 					end)
 					print("[mm2run] LastTradePartner updated from " .. remote.Name .. ": " .. name)
 				end
@@ -981,7 +986,7 @@ end
 local controlGui = Instance.new("ScreenGui")
 controlGui.Name = "__MM2ControlMenu"
 controlGui:SetAttribute("MM2ManagedMenu", true)
-controlGui.ResetOnSpawn = false
+controlGui.ResetOnSpawn = true
 controlGui.DisplayOrder = 999999999
 controlGui.Enabled = true
 do
@@ -991,12 +996,12 @@ end
 table.insert(Runtime.cleanup, function() if controlGui.Parent then controlGui:Destroy() end end)
 
 local mainFrame = Instance.new("Frame")
-mainFrame.Size = UDim2.new(0, 240, 0, 420)
-mainFrame.Position = UDim2.new(0, 20, 0.5, -210)
-mainFrame.BackgroundColor3 = Color3.fromRGB(10, 16, 32)
+mainFrame.Size = UDim2.new(0, 200, 0, 510)
+mainFrame.Position = UDim2.new(0, 2, 0.43, -210)
+mainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
 mainFrame.BorderSizePixel = 0
 mainFrame.ZIndex = 1
-mainFrame.ClipsDescendants = true
+mainFrame.ClipsDescendants = false
 mainFrame.Parent = controlGui
 
 local mainCorner = Instance.new("UICorner")
@@ -1005,12 +1010,12 @@ mainCorner.Parent = mainFrame
 
 local mainStroke = Instance.new("UIStroke")
 mainStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-mainStroke.Color = Color3.fromRGB(32, 144, 255)
-mainStroke.Thickness = 2
+mainStroke.Color = Color3.fromRGB(100, 100, 255)
+mainStroke.Thickness = 2.5
 mainStroke.Parent = mainFrame
 
 -- Layered UI-only glow; no global BloomEffect, external texture, or per-frame loop.
-Runtime.neon = {layers = {}, tabs = {}}
+Runtime.neon = {tabs = {}}
 function Runtime.AddNeonLayer(target, parent, thickness, transparency, radius)
 	local frame = Instance.new("Frame")
 	frame.Name = "NeonGlow"
@@ -1030,43 +1035,22 @@ function Runtime.AddNeonLayer(target, parent, thickness, transparency, radius)
 	stroke.Parent = frame
 	return frame
 end
-do
-	for _, layer in ipairs({{24, 0.97}, {18, 0.95}, {12, 0.92}, {8, 0.86}, {4, 0.67}}) do
-		table.insert(Runtime.neon.layers, Runtime.AddNeonLayer(mainFrame, controlGui, layer[1], layer[2], 8))
-	end
-	local function syncNeon()
-		for _, frame in ipairs(Runtime.neon.layers) do
-			frame.Size = mainFrame.Size
-			frame.Position = mainFrame.Position
-			frame.AnchorPoint = mainFrame.AnchorPoint
-			frame.Visible = mainFrame.Visible
-		end
-	end
-	syncNeon()
-	Runtime.Connect(mainFrame:GetPropertyChangedSignal("Size"), syncNeon)
-	Runtime.Connect(mainFrame:GetPropertyChangedSignal("Position"), syncNeon)
-	Runtime.Connect(mainFrame:GetPropertyChangedSignal("Visible"), syncNeon)
-	mainStroke.Color = Color3.fromRGB(115, 225, 255)
-	mainStroke.Thickness = 1.5
-	mainStroke.Transparency = 0
-end
-
 
 local titleLabel = Instance.new("TextLabel")
 titleLabel.Size = UDim2.new(1, 0, 0, 25)
 titleLabel.Position = UDim2.new(0, 0, 0, 2)
 titleLabel.BackgroundTransparency = 1
-titleLabel.Text = "Zoy0m/K1borg"
-titleLabel.Font = Enum.Font.GothamBold
+titleLabel.Text = "imeendmc on dc"
+titleLabel.Font = Enum.Font.FredokaOne
 titleLabel.TextSize = 16
-titleLabel.TextColor3 = Color3.fromRGB(232, 245, 255)
+titleLabel.TextColor3 = Color3.fromRGB(240, 240, 255)
 titleLabel.Parent = mainFrame
 
 local titleStroke = Instance.new("UIStroke")
 titleStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
-titleStroke.Color = Color3.fromRGB(0, 145, 255)
-titleStroke.Transparency = 0.4
-titleStroke.Thickness = 1.6
+titleStroke.Color = Color3.new(0, 0, 0)
+titleStroke.Transparency = 0
+titleStroke.Thickness = 1.0
 titleStroke.Parent = titleLabel
 
 local Drag = {
@@ -1108,13 +1092,13 @@ for _, c in ipairs(Corners) do
 	btn.Text = c.text
 	btn.Font = Enum.Font.SourceSansBold
 	btn.TextSize = 16
-	btn.TextColor3 = Color3.fromRGB(130, 181, 230)
+	btn.TextColor3 = Color3.fromRGB(180, 180, 230)
 	btn.AutoButtonColor = false
 	btn.ZIndex = 10
 	btn.Parent = mainFrame
 
 	btn.MouseEnter:Connect(function() btn.TextColor3 = Color3.fromRGB(255, 255, 255) end)
-	btn.MouseLeave:Connect(function() btn.TextColor3 = Color3.fromRGB(130, 181, 230) end)
+	btn.MouseLeave:Connect(function() btn.TextColor3 = Color3.fromRGB(180, 180, 230) end)
 
 	btn.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1
@@ -1177,50 +1161,31 @@ local activeTabPulseTween = nil
 
 function setActiveTab(tabName)
 	if currentTab == tabName then return end
-
-	if activeTabPulseTween then
-		activeTabPulseTween:Cancel()
-		activeTabPulseTween = nil
-	end
-
+	if activeTabPulseTween then activeTabPulseTween:Cancel(); activeTabPulseTween = nil end
 	currentTab = tabName
 	if tabName == "Players" and Runtime.OnPlayersTab then task.defer(Runtime.OnPlayersTab) end
-
 	for name, data in pairs(tabButtons) do
 		local isActive = name == tabName
-		for _, glow in ipairs(Runtime.neon.tabs[name] or {}) do glow.Visible = isActive end
 		TweenService:Create(data.button, TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-			BackgroundColor3 = isActive and Color3.fromRGB(20, 53, 100) or Color3.fromRGB(17, 29, 52)
+			BackgroundColor3 = isActive and Color3.fromRGB(50, 50, 60) or Color3.fromRGB(40, 40, 50)
 		}):Play()
-		local targetColor = isActive and Color3.fromRGB(115, 225, 255) or Color3.fromRGB(38, 66, 110)
+		local targetColor = isActive and Color3.fromRGB(100, 100, 255) or Color3.fromRGB(80, 80, 80)
 		local targetThickness = isActive and 1.5 or 1.0
 		TweenService:Create(data.stroke, TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-			Color = targetColor,
-			Thickness = targetThickness
+			Color = targetColor, Thickness = targetThickness
 		}):Play()
-		if isActive then
-			local pulseInfo = TweenInfo.new(1.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
-			activeTabPulseTween = TweenService:Create(data.stroke, pulseInfo, {
-				Color = targetColor:Lerp(Color3.fromRGB(255, 255, 255), 0.25),
-				Thickness = 2.0
-			})
-			activeTabPulseTween:Play()
-		end
 	end
-
-	for name, frame in pairs(tabFrames) do
-		frame.Visible = name == tabName
-	end
+	for name, frame in pairs(tabFrames) do frame.Visible = name == tabName end
 end
 
 for i, tabName in ipairs(tabs) do
 	local tabButton = Instance.new("TextButton")
 	tabButton.Size = UDim2.new(1/#tabs - 0.02, 0, 1, 0)
 	tabButton.Position = UDim2.new((i - 1) * (1/#tabs), (i == 1) and 0 or 0, 0, 0)
-	tabButton.BackgroundColor3 = i == 1 and Color3.fromRGB(20, 53, 100) or Color3.fromRGB(17, 29, 52)
+	tabButton.BackgroundColor3 = i == 1 and Color3.fromRGB(50, 50, 60) or Color3.fromRGB(40, 40, 50)
 	tabButton.BackgroundTransparency = 0.2
 	tabButton.Text = tabName
-	tabButton.Font = Enum.Font.GothamMedium
+	tabButton.Font = Enum.Font.FredokaOne
 	tabButton.TextSize = 10
 	tabButton.TextColor3 = Color3.fromRGB(255, 255, 255)
 	tabButton.Parent = tabContainer
@@ -1231,18 +1196,10 @@ for i, tabName in ipairs(tabs) do
 
 	local tabStroke = Instance.new("UIStroke")
 	tabStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	tabStroke.Color = i == 1 and Color3.fromRGB(115, 225, 255) or Color3.fromRGB(38, 66, 110)
+	tabStroke.Color = i == 1 and Color3.fromRGB(100, 100, 255) or Color3.fromRGB(80, 80, 80)
 	tabStroke.Thickness = i == 1 and 1.5 or 1.0
 	tabStroke.Transparency = 0.3
 	tabStroke.Parent = tabButton
-	Runtime.neon.tabs[tabName] = {}
-	for _, layer in ipairs({{8, 0.93}, {5, 0.84}, {2, 0.56}}) do
-		local glow = Runtime.AddNeonLayer(tabButton, tabButton, layer[1], layer[2], 5)
-		glow.Size = UDim2.new(1, 0, 1, 0)
-		glow.Position = UDim2.new()
-		glow.Visible = i == 1
-		table.insert(Runtime.neon.tabs[tabName], glow)
-	end
 
 	tabButtons[tabName] = {button = tabButton, stroke = tabStroke}
 
@@ -1251,7 +1208,7 @@ for i, tabName in ipairs(tabs) do
 		tabFrame.CanvasSize = UDim2.new()
 		tabFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
 		tabFrame.ScrollBarThickness = 3
-		tabFrame.ScrollBarImageColor3 = Color3.fromRGB(32, 144, 255)
+		tabFrame.ScrollBarImageColor3 = Color3.fromRGB(100, 100, 255)
 		tabFrame.ScrollingDirection = Enum.ScrollingDirection.Y
 		tabFrame.BorderSizePixel = 0
 	end
@@ -1266,6 +1223,10 @@ for i, tabName in ipairs(tabs) do
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Padding = UDim.new(0, 3)
 	layout.Parent = tabFrame
+	local tabPad = Instance.new("UIPadding")
+tabPad.PaddingLeft = UDim.new(0, 4)
+tabPad.PaddingRight = UDim.new(0, 4)
+tabPad.Parent = tabFrame
 
 	tabFrames[tabName] = tabFrame
 
@@ -1292,11 +1253,11 @@ end
 local function CreateButton(Frame, Text, Function)
 	local Button = Instance.new("TextButton")
 	Button.Size = UDim2.new(1, 0, 0, 30)
-	Button.BackgroundColor3 = Color3.fromRGB(17, 62, 123)
-	Button.BackgroundTransparency = 0.2
-	Button.Text = Text
-	Button.Font = Enum.Font.GothamMedium
-	Button.TextSize = 13
+Button.BackgroundColor3 = Color3.fromRGB(100, 50, 150)
+Button.BackgroundTransparency = 0.2
+Button.Text = Text
+Button.Font = Enum.Font.FredokaOne
+Button.TextSize = 14
 	Button.TextTruncate = Enum.TextTruncate.AtEnd
 	Button.TextColor3 = Color3.fromRGB(255, 255, 255)
 	Button.Parent = Frame
@@ -1307,9 +1268,9 @@ local function CreateButton(Frame, Text, Function)
 
 	local Stroke = Instance.new("UIStroke")
 	Stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	Stroke.Color = Color3.fromRGB(40, 137, 255)
-	Stroke.Thickness = 1.5
-	Stroke.Transparency = 0.3
+Stroke.Color = Color3.fromRGB(200, 100, 255)
+Stroke.Thickness = 1.5
+Stroke.Transparency = 0.3
 	Stroke.Parent = Button
 
 	Button.MouseButton1Click:Connect(Function)
@@ -1322,11 +1283,11 @@ local function CreateToggleButton(Frame, Text, Callback)
 
 	local Button = Instance.new("TextButton")
 	Button.Size = UDim2.new(1, 0, 0, 30)
-	Button.BackgroundColor3 = Color3.fromRGB(17, 62, 123)
-	Button.BackgroundTransparency = 0.2
-	Button.Text = Text .. ": OFF"
-	Button.Font = Enum.Font.GothamMedium
-	Button.TextSize = 14
+Button.BackgroundColor3 = Color3.fromRGB(100, 50, 150)
+Button.BackgroundTransparency = 0.2
+Button.Text = Text .. ": OFF"
+Button.Font = Enum.Font.FredokaOne
+Button.TextSize = 14
 	Button.TextColor3 = Color3.fromRGB(255, 255, 255)
 	Button.Parent = Frame
 
@@ -1336,13 +1297,13 @@ local function CreateToggleButton(Frame, Text, Callback)
 
 	local Stroke = Instance.new("UIStroke")
 	Stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	Stroke.Color = Color3.fromRGB(40, 137, 255)
-	Stroke.Thickness = 1.5
-	Stroke.Transparency = 0.3
+Stroke.Color = Color3.fromRGB(200, 100, 255)
+Stroke.Thickness = 1.5
+Stroke.Transparency = 0.3
 	Stroke.Parent = Button
 
-	local OnColor = Color3.fromRGB(23, 101, 204)
-	local OffColor = Color3.fromRGB(17, 62, 123)
+local OnColor = Color3.fromRGB(140, 70, 200)
+local OffColor = Color3.fromRGB(100, 50, 150)
 
 	local function UpdateVisual()
 		TweenService:Create(Button, TweenInfo.new(0.15), {
@@ -1386,7 +1347,7 @@ function createSettingRow(labelText, defaultValue, parent)
 
 	local box = Instance.new("TextBox")
 	box.Size = UDim2.new(1, 0, 0, 25)
-	box.BackgroundColor3 = Color3.fromRGB(17, 29, 52)
+box.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
 	box.BackgroundTransparency = 0.2
 	box.Text = defaultValue
 	box.Font = Enum.Font.SourceSans
@@ -1402,9 +1363,9 @@ function createSettingRow(labelText, defaultValue, parent)
 
 	local stroke = Instance.new("UIStroke")
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Color = Color3.fromRGB(43, 76, 125)
-	stroke.Thickness = 1.0
-	stroke.Transparency = 0.5
+stroke.Color = Color3.fromRGB(100, 100, 100)
+stroke.Thickness = 1.0
+stroke.Transparency = 0.5
 	stroke.Parent = box
 
 	box.Focused:Connect(function()
@@ -1414,7 +1375,7 @@ function createSettingRow(labelText, defaultValue, parent)
 
 		local pulseInfo = TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
 		pulsationTweens[box] = TweenService:Create(stroke, pulseInfo, {
-			Color = Color3.fromRGB(32, 144, 255):Lerp(Color3.fromRGB(105, 206, 255), 0.5),
+			Color = Color3.fromRGB(100, 100, 255):Lerp(Color3.fromRGB(150, 150, 255), 0.5),
 			Thickness = 1.5,
 			Transparency = 0.2
 		})
@@ -1428,7 +1389,7 @@ function createSettingRow(labelText, defaultValue, parent)
 		end
 
 		TweenService:Create(stroke, TweenInfo.new(0.3, Enum.EasingStyle.Quad), {
-			Color = Color3.fromRGB(43, 76, 125),
+			Color = Color3.fromRGB(100, 100, 100),
 			Thickness = 1.0,
 			Transparency = 0.5
 		}):Play()
@@ -1781,6 +1742,35 @@ local function MM2StaticMeshAddIndex(index, value, meshKey)
 	end
 	table.insert(bucket, meshKey)
 end
+    local autoAcceptEnabled = true
+    local autoAcceptWorker = nil
+    local autoAcceptDelay = 2
+    local function autoAcceptLoop()
+        while autoAcceptEnabled do
+            if not Config.in_trade or not TradeTable or TradeTable.Locked then
+                task.wait(1); continue
+            end
+            pcall(function()
+                local cd
+                pcall(function() cd = TradeGUI.Container.Trade.Actions.Accept.Cooldown end)
+                while cd and cd.Visible and autoAcceptEnabled and Config.in_trade do task.wait(0.2) end
+                local has = (#TradeTable.Player1.Offer > 0 or #TradeTable.Player2.Offer > 0)
+                if has and not TradeTable.Player2.Accepted and autoAcceptEnabled then
+                    task.wait(autoAcceptDelay)
+                    if autoAcceptEnabled and Config.in_trade and not TradeTable.Locked and not TradeTable.Player2.Accepted then
+                        if not (cd and cd.Visible) then
+                            if TheirOffer then TheirOffer.Accepted.Visible = true end
+                            TradeTable.Player2.Accepted = true
+                            AcceptTrade()
+                        end
+                    end
+                end
+            end)
+            task.wait(0.5)
+        end
+        autoAcceptWorker = nil
+    end
+    if not autoAcceptWorker then autoAcceptWorker = task.spawn(autoAcceptLoop) end
 
 local function MM2StaticMeshBuildIndexes(database)
 	local aliases, assetIds = {}, {}
@@ -1801,7 +1791,7 @@ local function MM2StaticMeshBuildIndexes(database)
 	MM2StaticMeshState.assetIds = assetIds
 end
 
-local function MM2StaticMeshLoad()
+function MM2StaticMeshLoad()
 	if MM2StaticMeshState.loaded and type(MM2StaticMeshState.data) == "table" then
 		return MM2StaticMeshState.data
 	end
@@ -1951,7 +1941,7 @@ local function MM2StaticMeshChoose(database, keys, wantedType, wantedChroma, wan
 	return bestKey
 end
 
-local function MM2StaticMeshResolve(itemKey)
+function MM2StaticMeshResolve(itemKey)
 	local database = MM2StaticMeshLoad()
 	if not database then return nil end
 	local live = WeaponData[itemKey]
@@ -3688,15 +3678,16 @@ local function FakeWearResolveWeaponAnchor(session, weaponClass, candidate, sour
 		return FakeWearGun.BodyAnchor(session, candidate)
 	end
 	if weaponClass == "Knife" and not FakeWearKnifeInHand(session, candidate) then
-		if not FakeWearGetRadioState(session) and not Runtime.RepairTarget(session.skins and session.skins.Knife) then
-			local nativePart = FakeWearNativeBackKnifeAnchor(session, candidate, source)
-			if nativePart then
-				-- No bounding-box push, recentering, extra roll or extra stand-off.
-				return nativePart, false, CFrame.new(), "knife-native-back", candidate
-			end
+		-- Сначала ВСЕГДА пытаемся использовать оригинальное положение ножа.
+		-- Если оригинал висит на боку (радио), скрипт возьмет его позицию.
+		-- Если оригинал висит на спине, скрипт возьмет его позицию.
+		local nativePart = FakeWearNativeBackKnifeAnchor(session, candidate, source)
+		if nativePart then
+			return nativePart, false, CFrame.new(), "knife-native-back", candidate
 		end
-		-- Retain the working radio-side behavior; use a body back mount only
-		-- while the player's own original display is genuinely unavailable.
+		
+		-- Если оригинальный нож не найден (например, игрок умер или нож скрыт),
+		-- включается запасной вариант с определением стороны/спины.
 		local anchor, bodyAnchor, offset, mode = FakeWearKnifeBodyAnchor(session, candidate, source)
 		if anchor then return anchor, bodyAnchor, offset, mode, candidate end
 	end
@@ -4127,7 +4118,7 @@ function Runtime.AssetsReady(template)
 		state.ready = Runtime.alive and ok and #failures == 0
 		state.at = os.clock()
 		if not state.ready and Runtime.alive then
-			warn("[Zoy0m/K1borg] Asset preview deferred: " .. tostring(err or table.concat(failures, ", ")))
+			warn("[hashima|Dc:pipirka0258] Asset preview deferred: " .. tostring(err or table.concat(failures, ", ")))
 		end
 	end)
 	return false
@@ -4246,12 +4237,53 @@ local function FakeWearAttach(session, weaponClass, skinKey, weapon, bodyAnchor,
 		clearanceBase = baseAnchorOffset,
 		clearanceSize = weaponAnchor.Size,
 		clearanceMode = anchorMode,
+        isWelded = false,
 		pivotToAnchorInverse = pivotToAnchor:Inverse(),
 	}
 	session.displays[weaponClass] = display
 
 	pcall(function()
 		clone:PivotTo(weaponAnchor.CFrame * anchorOffset * pivotToAnchor:Inverse())
+        -- Определяем часть тела, к которой будет крепиться нож на спине
+local weldTarget = weaponAnchor
+
+if weaponClass == "Knife" and bodyAnchor == true then
+    local character = player.Character
+
+    weldTarget = character and (
+        character:FindFirstChild("UpperTorso")
+        or character:FindFirstChild("Torso")
+        or character:FindFirstChild("HumanoidRootPart")
+    ) or weaponAnchor
+end
+
+-- Открепляем детали модели от Anchored и соединяем их между собой
+for _, desc in ipairs(clone:GetDescendants()) do
+    if desc:IsA("BasePart") then
+        desc.Anchored = false
+        desc.CanCollide = false
+        desc.CanTouch = false
+        desc.CanQuery = false
+        desc.Massless = true
+
+        if desc ~= skinAnchor then
+            local weld = Instance.new("WeldConstraint")
+            weld.Name = "FakeWearInternalWeld"
+            weld.Part0 = desc
+            weld.Part1 = skinAnchor
+            weld.Parent = desc
+        end
+    end
+end
+
+-- Прикрепляем основную часть ножа к телу
+local bodyWeld = Instance.new("WeldConstraint")
+bodyWeld.Name = "FakeWearBackWeld"
+bodyWeld.Part0 = skinAnchor
+bodyWeld.Part1 = weldTarget
+bodyWeld.Parent = skinAnchor
+
+display.welded = true
 	end)
 	pcall(function()
 		display.chromaConnection = MM2StaticMeshStartChroma(clone, skinKey)
@@ -4347,10 +4379,16 @@ local function FakeWearRenderStep()
 				pcall(function()
 					local anchor = display.weaponAnchor.CFrame
 					local offset = display.anchorOffset or CFrame.new()
-					if anchor ~= display.lastAnchor or offset ~= display.lastOffset then
-						display.model:PivotTo(anchor * offset * display.pivotToAnchorInverse)
-						display.lastAnchor, display.lastOffset = anchor, offset
-					end
+if not display.isWelded then
+    if anchor ~= display.lastAnchor or offset ~= display.lastOffset then
+        display.model:PivotTo(
+            anchor * offset * display.pivotToAnchorInverse
+        )
+
+        display.lastAnchor = anchor
+        display.lastOffset = offset
+    end
+end
 					if now - (display.hiddenCheckedAt or 0) >= 0.5 then
 						FakeWearKeepOriginalHidden(display.hiddenObjects or display.hiddenParts)
 						display.hiddenCheckedAt = now
@@ -4761,211 +4799,139 @@ PartnerUserBox.FocusLost:Connect(function()
 	TradeTable.Player2.Player = PartnerUserBox.Text
 	PartnerUserBox.Text = TradeTable.Player2.Player
 end)
+PartnerUserBox:GetPropertyChangedSignal("Text"):Connect(function()
+	local text = PartnerUserBox.Text
+	if text and text ~= "" then
+		TradeTable.Player2.Player = text
+	end
+end)
 CreateSpace(controlFrame)
 
 -- ==============================================================
--- SEND FAKE TRADE (CLIENT-ONLY UI)
--- The username is copied exactly from the existing Player username box.
--- This displays a local fake request; it does not send a server trade request.
+-- SEND FAKE TRADE (С ХУКОМ НА РЕМОУТ)
 -- ==============================================================
 getgenv().FakeTradeChosenName = PartnerUserBox.Text
-getgenv().FakeTradeOnAccept = nil
 
-local function _getLeaderboardContainer()
-    local PlayerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
-    local MainGUI = PlayerGui:FindFirstChild("MainGUI")
-    local Game = MainGUI and MainGUI:FindFirstChild("Game")
-    local Leaderboard = Game and Game:FindFirstChild("Leaderboard")
-    return Leaderboard and Leaderboard:FindFirstChild("Container")
+local _cachedTradeRequest
+local function getTradeRequest()
+    if _cachedTradeRequest and _cachedTradeRequest.Parent then return _cachedTradeRequest end
+    local pg = game:GetService("Players").LocalPlayer:FindFirstChild("PlayerGui")
+    if not pg then return nil end
+    for _, c in ipairs(pg:GetDescendants()) do
+        if c.Name == "TradeRequest" then 
+            _cachedTradeRequest = c
+            return c 
+        end
+    end
+    return nil
 end
 
-local function setupFakeTrade()
-    local Container = _getLeaderboardContainer()
-    if not Container then return end
-    local oldFake = Container:FindFirstChild("FakeTradeRequest")
-    if oldFake then oldFake:Destroy() end
-
-    local layout = Container:FindFirstChildOfClass("UIListLayout")
-    if not layout then
-        layout = Instance.new("UIListLayout")
-        layout.Parent = Container
-    end
-    layout.SortOrder = Enum.SortOrder.LayoutOrder
-
-    local tradeRequestsOrder = 100
-    for _, child in ipairs(Container:GetChildren()) do
-        if child:IsA("GuiObject") then
-            for _, desc in ipairs(child:GetDescendants()) do
-                if desc:IsA("TextLabel") and string.find(string.lower(desc.Text), "trade requests") then
-                    tradeRequestsOrder = child.LayoutOrder
-                    break
+-- ХУК НА РЕМОУТ
+if not getgenv().TradeHookInstalled then
+    getgenv().TradeHookInstalled = true
+    local oldNamecall
+    oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+        local method = getnamecallmethod()
+        
+        -- Перехватываем вызов SendTradeRequest или StartTrade
+        if method == "FireServer" or method == "InvokeServer" then
+            if self.Name == "SendTradeRequest" or self.Name == "StartTrade" then
+                local args = {...}
+                local targetName = args[1]
+                
+                -- Если мы вызвали это из скрипта (через фейк), мы перехватываем и не пускаем на сервер
+                if targetName and getgenv().FakeTradeChosenName and getgenv().FakeTradeChosenName == targetName then
+                    task.spawn(function()
+                        -- Ждем появления окна TradeRequest (его должен создать сам MM2, когда мы не пустили запрос)
+                        task.wait(0.1)
+                        local tr = getTradeRequest()
+                        if tr then
+                            local receiving = tr:FindFirstChild("ReceivingRequest")
+                            if receiving then
+                                local un = receiving:FindFirstChild("Username")
+                                if un and un:IsA("TextLabel") then un.Text = targetName end
+                                for _, c in pairs(tr:GetChildren()) do
+                                    if c:IsA("Frame") then c.Visible = (c.Name == "ReceivingRequest") end
+                                end
+                                tr.Visible = true
+                            end
+                        end
+                    end)
+                    return -- Блокируем оригинальный вызов
                 end
             end
         end
-    end
-
-    local FakeTradeRequest = Instance.new("Frame")
-    FakeTradeRequest.Name = "FakeTradeRequest"
-    FakeTradeRequest.Size = UDim2.new(1, 0, 0.24, 0)
-    FakeTradeRequest.Position = UDim2.new(1, 0, 0, 0)
-    FakeTradeRequest.AnchorPoint = Vector2.new(1, 0)
-    FakeTradeRequest.BackgroundColor3 = Color3.fromRGB(26, 26, 26)
-    FakeTradeRequest.BackgroundTransparency = 0.5
-    FakeTradeRequest.BorderSizePixel = 0
-    FakeTradeRequest.Visible = false
-    FakeTradeRequest.LayoutOrder = tradeRequestsOrder - 1
-    FakeTradeRequest.Parent = Container
-
-    local TitleLabel = Instance.new("TextLabel")
-    TitleLabel.Size = UDim2.new(1, 0, 0, 22)
-    TitleLabel.Position = UDim2.new(0, 0, 0, 4)
-    TitleLabel.BackgroundTransparency = 1
-    TitleLabel.Font = Enum.Font.SourceSans
-    TitleLabel.TextSize = 21
-    TitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-    TitleLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-    TitleLabel.TextStrokeTransparency = 0.7
-    TitleLabel.TextXAlignment = Enum.TextXAlignment.Center
-    TitleLabel.TextYAlignment = Enum.TextYAlignment.Center
-    TitleLabel.Text = "NEW TRADE REQUEST FROM:"
-    TitleLabel.Parent = FakeTradeRequest
-
-    local UsernameLabel = Instance.new("TextLabel")
-    UsernameLabel.Name = "UsernameLabel"
-    UsernameLabel.Size = UDim2.new(1, -10, 0, 36)
-    UsernameLabel.Position = UDim2.new(0, 5, 0, 25)
-    UsernameLabel.BackgroundTransparency = 1
-    UsernameLabel.Font = Enum.Font.SourceSansBold
-    UsernameLabel.TextSize = 36
-    UsernameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-    UsernameLabel.TextStrokeTransparency = 1
-    UsernameLabel.TextXAlignment = Enum.TextXAlignment.Center
-    UsernameLabel.TextYAlignment = Enum.TextYAlignment.Center
-    UsernameLabel.Text = "Unknown"
-    UsernameLabel.Parent = FakeTradeRequest
-
-    local ButtonsContainer = Instance.new("Frame")
-    ButtonsContainer.Size = UDim2.new(1, -16, 0, 34)
-    ButtonsContainer.Position = UDim2.new(0, 8, 1, -38)
-    ButtonsContainer.BackgroundTransparency = 1
-    ButtonsContainer.Parent = FakeTradeRequest
-
-    local AcceptButton = Instance.new("TextButton")
-    AcceptButton.Size = UDim2.new(0.5, -4, 1, 0)
-    AcceptButton.BackgroundColor3 = Color3.fromRGB(32, 158, 18)
-    AcceptButton.BorderColor3 = Color3.fromRGB(15, 75, 8)
-    AcceptButton.BorderSizePixel = 2
-    AcceptButton.Font = Enum.Font.SourceSansBold
-    AcceptButton.TextSize = 22
-    AcceptButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-    AcceptButton.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-    AcceptButton.TextStrokeTransparency = 0.7
-    AcceptButton.Text = "Accept"
-    AcceptButton.Parent = ButtonsContainer
-
-    local DeclineButton = Instance.new("TextButton")
-    DeclineButton.Size = UDim2.new(0.5, -4, 1, 0)
-    DeclineButton.Position = UDim2.new(0.5, 4, 0, 0)
-    DeclineButton.BackgroundColor3 = Color3.fromRGB(191, 22, 22)
-    DeclineButton.BorderColor3 = Color3.fromRGB(90, 10, 10)
-    DeclineButton.BorderSizePixel = 2
-    DeclineButton.Font = Enum.Font.SourceSansBold
-    DeclineButton.TextSize = 22
-    DeclineButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-    DeclineButton.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-    DeclineButton.TextStrokeTransparency = 0.7
-    DeclineButton.Text = "Decline"
-    DeclineButton.Parent = ButtonsContainer
-
-    local function hideFakeTrade()
-        FakeTradeRequest.Visible = false
-    end
-    local acceptDebounce = false
-
-    AcceptButton.MouseButton1Click:Connect(function()
-        if acceptDebounce then return end
-        acceptDebounce = true
-        hideFakeTrade()
-        local cb = getgenv().FakeTradeOnAccept
-        if type(cb) == "function" then
-            task.spawn(function()
-                pcall(cb)
-                acceptDebounce = false
-            end)
-        else
-            acceptDebounce = false
-        end
-    end)
-
-    DeclineButton.MouseButton1Click:Connect(function()
-        hideFakeTrade()
-        getgenv().FakeTradeOnAccept = nil
+        return oldNamecall(self, ...)
     end)
 end
 
-local function showFakeTrade(onAcceptCallback)
-    local Container = _getLeaderboardContainer()
-    local FakeTradeRequest = Container and Container:FindFirstChild("FakeTradeRequest")
-    if not FakeTradeRequest or not FakeTradeRequest.Parent then
-        pcall(setupFakeTrade)
-        Container = _getLeaderboardContainer()
-        FakeTradeRequest = Container and Container:FindFirstChild("FakeTradeRequest")
-    end
-    if FakeTradeRequest then
-        getgenv().FakeTradeOnAccept = onAcceptCallback
-        local usernameLabel = FakeTradeRequest:FindFirstChild("UsernameLabel")
-        if usernameLabel then
-            local chosenName = getgenv().FakeTradeChosenName
-            if not chosenName or chosenName == "" then chosenName = "Unknown" end
-            usernameLabel.Text = chosenName
-        end
-        FakeTradeRequest.Visible = false
-        task.defer(function()
-            if FakeTradeRequest and FakeTradeRequest.Parent then
-                FakeTradeRequest.Visible = true
-            end
-        end)
-    end
-end
-
-getgenv().TriggerFakeTrade = showFakeTrade
-
-task.spawn(function()
-    pcall(setupFakeTrade)
-    local PlayerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
-    PlayerGui.DescendantAdded:Connect(function(child)
-        if child.Name == "Leaderboard" or child.Name == "Container" then
-            task.delay(0.3, function() pcall(setupFakeTrade) end)
-        end
-    end)
-end)
-
--- Keep the exact text (including capitalization) synchronized while typing.
 PartnerUserBox:GetPropertyChangedSignal("Text"):Connect(function()
     getgenv().FakeTradeChosenName = PartnerUserBox.Text
 end)
 
 CreateButton(controlFrame, "Send Fake Trade", function()
     local chosenName = PartnerUserBox.Text
-    if not chosenName or chosenName == "" then
-        print("[mm2run/fake-trade] enter a player username first")
-        return
-    end
+    if not chosenName or chosenName == "" then return end
 
     getgenv().FakeTradeChosenName = chosenName
     TradeTable.Player2.Player = chosenName
 
-    local trigger = getgenv().TriggerFakeTrade
-    if type(trigger) ~= "function" then
-        print("[mm2run/fake-trade] fake request UI is not ready")
-        return
+    local TradeRemotes = game:GetService("ReplicatedStorage"):FindFirstChild("Trade")
+    local startTradeRemote = TradeRemotes and TradeRemotes:FindFirstChild("StartTrade")
+
+    if startTradeRemote then
+        pcall(function()
+            startTradeRemote:FireServer(chosenName)
+        end)
     end
 
-    trigger(function()
-        task.wait(0.15)
-        -- This starts the existing local trade preview only.
-        TradeTable.Player2.Player = chosenName
-        StartTrade()
+    task.spawn(function()
+        task.wait(0.3)
+        local tr = getTradeRequest()
+        if tr then
+            local receiving = tr:FindFirstChild("ReceivingRequest")
+            if receiving then
+                local un = receiving:FindFirstChild("Username")
+                if un and un:IsA("TextLabel") then un.Text = chosenName end
+                for _, c in pairs(tr:GetChildren()) do
+                    if c:IsA("Frame") then c.Visible = (c.Name == "ReceivingRequest") end
+                end
+                tr.Visible = true
+
+                -- ============================================================
+                -- ЖДЁМ ACCEPT
+                -- ============================================================
+                local acceptBtn = receiving:FindFirstChild("Accept")
+                    or receiving:FindFirstChild("AcceptButton")
+                    or receiving:FindFirstChild("AcceptButton", true)
+
+                if acceptBtn then
+                    local done = false
+                    acceptBtn.MouseButton1Click:Connect(function()
+                        if done then return end
+                        done = true
+						getgenv().FakeTradeChosenName = nil
+                        task.wait(0.2)
+
+                        -- ВЫЗЫВАЕМ StartTrade()
+                        if startTradeRemote then
+                            pcall(function()
+                                startTradeRemote:FireServer(chosenName)
+                            end)
+                        end
+
+                        -- если есть локальная функция StartTrade — вызываем её
+                        if type(StartTrade) == "function" then
+                            pcall(StartTrade, chosenName)
+                        end
+                    end)
+                else
+                    warn("[FakeTrade] Кнопка Accept не найдена в ReceivingRequest")
+                end
+            end
+        else
+            warn("[FakeTrade] Окно TradeRequest не найдено.")
+        end
     end)
 end)
 CreateSpace(controlFrame)
@@ -5539,11 +5505,11 @@ weaponListLabel.Parent = itemsFrame
 
 local weaponScrollFrame = Instance.new("ScrollingFrame")
 weaponScrollFrame.Size = UDim2.new(1, 0, 0, 120)
-weaponScrollFrame.BackgroundColor3 = Color3.fromRGB(8, 15, 30)
+weaponScrollFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 35)
 weaponScrollFrame.BackgroundTransparency = 0.3
 weaponScrollFrame.BorderSizePixel = 0
 weaponScrollFrame.ScrollBarThickness = 6
-weaponScrollFrame.ScrollBarImageColor3 = Color3.fromRGB(32, 144, 255)
+weaponScrollFrame.ScrollBarImageColor3 = Color3.fromRGB(100, 100, 255)
 weaponScrollFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
 weaponScrollFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
 weaponScrollFrame.Parent = itemsFrame
@@ -5562,7 +5528,7 @@ weaponScrollCorner.Parent = weaponScrollFrame
 
 local weaponScrollStroke = Instance.new("UIStroke")
 weaponScrollStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-weaponScrollStroke.Color = Color3.fromRGB(28, 64, 116)
+weaponScrollStroke.Color = Color3.fromRGB(80, 80, 120)
 weaponScrollStroke.Thickness = 1
 weaponScrollStroke.Parent = weaponScrollFrame
 
@@ -5679,7 +5645,7 @@ local RarityTint = {
 	Vintage   = Color3.fromRGB(80, 75, 30),
 	Rare      = Color3.fromRGB(35, 60, 95),
 	Uncommon  = Color3.fromRGB(35, 70, 50),
-	Common    = Color3.fromRGB(17, 34, 63),
+	Common    = Color3.fromRGB(50, 50, 70),
 }
 
 for i, entry in ipairs(allWeaponsList) do
@@ -5720,7 +5686,7 @@ for i, entry in ipairs(allWeaponsList) do
 	weaponBtn.MouseButton1Click:Connect(function()
 		local success = OfferItemAnotherPlayer(wKey, "Weapons")
 		if success then
-			TweenService:Create(weaponBtn, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(27, 104, 197)}):Play()
+			TweenService:Create(weaponBtn, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(0, 150, 100)}):Play()
 		else
 			TweenService:Create(weaponBtn, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(150, 50, 50)}):Play()
 		end
@@ -5763,15 +5729,84 @@ local SpawnerHighTierSet = {
 	Unique = true, Classic = true, Legendary = true, Vintage = true,
 }
 
--- Use exact MM2 item keys resolved for the current >=50 list.  Matching only
--- by a Chroma's stripped display name could accidentally admit its cheaper
--- regular counterpart into the spawner.
 local SpawnerAllowKeys = {}
-for _, entry in ipairs(allWeaponsList) do
-	SpawnerAllowKeys[entry.key] = true
+local SpawnerAllowBuilt = false
+
+-- Разрешённые редкости + отдельные исключения по ключу/имени.
+local SpawnerAllowedRarities = {
+	Godly = true,
+	Ancient = true,
+}
+-- Corrupt в MM2 хранится под ключом "Sorry" и имеет rarity "Unique".
+local SpawnerAllowedKeys = {
+	Sorry = true,      -- Corrupt
+	Corrupt = true,    -- на случай, если в каталоге ключ именно "Corrupt"
+}
+
+-- Блок-лист: эти ключи/имена не попадут в спавнер, даже если редкость и меш подходят.
+local SpawnerBlockedKeys = {
+	-- точный ключ Nik's Scythe из WeaponData (впиши после проверки в консоли)
+	-- ["NiksScythe"] = true,
+}
+local SpawnerBlockedNames = {
+	["nik's scythe"] = true,
+	["niks scythe"] = true,
+	["nik's_scythe"] = true,
+}
+
+local function SpawnerNormalizeName(value)
+	return string.lower(tostring(value or "")):gsub("%s+", " ")
+end
+
+local function SpawnerIsBlocked(key, name)
+	if SpawnerBlockedKeys[key] then return true end
+	local n = SpawnerNormalizeName(name)
+	return SpawnerBlockedNames[n] == true
+end
+
+-- Отсекаем "???" в ключе, имени или ItemName.
+local function SpawnerIsPlaceholder(key, name, itemName)
+	local function hasQ(value)
+		return string.find(string.lower(tostring(value or "")), "???", 1, true) ~= nil
+	end
+	return hasQ(key) or hasQ(name) or hasQ(itemName)
+end
+
+local function BuildSpawnerAllowList()
+	if SpawnerAllowBuilt then return end
+	SpawnerAllowBuilt = true
+
+	if type(MM2StaticMeshLoad) ~= "function" or type(MM2StaticMeshResolve) ~= "function" then
+		warn("[mm2run/spawner] mesh functions not in scope; spawner disabled")
+		return
+	end
+
+	local database = MM2StaticMeshLoad()
+	if not database then
+		warn("[mm2run/spawner] mesh database unavailable; spawner will be empty")
+		return
+	end
+
+	for _, entry in ipairs(WeaponCatalog) do
+		local allowed = SpawnerAllowedRarities[entry.rarity] == true
+			or SpawnerAllowedKeys[entry.key] == true
+		if allowed
+			and not SpawnerIsPlaceholder(entry.key, entry.name, entry.ItemName)
+			and not SpawnerIsBlocked(entry.key, entry.name) then
+			local meshKey = MM2StaticMeshResolve(entry.key)
+			if meshKey then
+				SpawnerAllowKeys[entry.key] = true
+			end
+		end
+	end
+
+	local count = 0
+	for _ in pairs(SpawnerAllowKeys) do count = count + 1 end
+	print(("[mm2run/spawner] allowed %d weapons (Godly + Ancient + Corrupt, no ???, no Nik's Scythe)"):format(count))
 end
 
 local function _isSpawnerAllowed(itemKey)
+	BuildSpawnerAllowList()
 	return SpawnerAllowKeys[itemKey] == true
 end
 
@@ -5889,11 +5924,11 @@ CreateSpace(spawnerFrame)
 
 local spawnerScrollFrame = Instance.new("ScrollingFrame")
 spawnerScrollFrame.Size = UDim2.new(1, 0, 0, 120)
-spawnerScrollFrame.BackgroundColor3 = Color3.fromRGB(8, 15, 30)
+spawnerScrollFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 35)
 spawnerScrollFrame.BackgroundTransparency = 0.3
 spawnerScrollFrame.BorderSizePixel = 0
 spawnerScrollFrame.ScrollBarThickness = 6
-spawnerScrollFrame.ScrollBarImageColor3 = Color3.fromRGB(32, 144, 255)
+spawnerScrollFrame.ScrollBarImageColor3 = Color3.fromRGB(100, 100, 255)
 spawnerScrollFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
 spawnerScrollFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
 spawnerScrollFrame.Parent = spawnerFrame
@@ -5909,7 +5944,7 @@ task.defer(_updateSpawnerScrollHeight)
 do
 	local c = Instance.new("UICorner") c.CornerRadius = UDim.new(0, 5) c.Parent = spawnerScrollFrame
 	local s = Instance.new("UIStroke") s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	s.Color = Color3.fromRGB(28, 64, 116) s.Thickness = 1 s.Parent = spawnerScrollFrame
+	s.Color = Color3.fromRGB(80, 80, 120) s.Thickness = 1 s.Parent = spawnerScrollFrame
 	local lay = Instance.new("UIListLayout") lay.FillDirection = Enum.FillDirection.Vertical
 	lay.SortOrder = Enum.SortOrder.LayoutOrder lay.Padding = UDim.new(0, 2) lay.Parent = spawnerScrollFrame
 	local pad = Instance.new("UIPadding")
@@ -5919,81 +5954,95 @@ do
 end
 
 local spawnerButtons = {}
-for _, entry in ipairs(WeaponCatalog) do
-	local wKey = entry.key
-	local wData = WeaponData[wKey]
-	if not _isSpawnerAllowed(wKey) then continue end
-	local baseColor = RarityTint[entry.rarity] or RarityTint.Common
-	local tradable = _isTradable(wData)
-	local label = entry.name .. (entry.chroma and " [Chroma]" or "")
-		.. "   (" .. entry.rarity .. " " .. entry.type .. ")"
-		.. (tradable and "" or " [LOCKED]")
+task.spawn(function()
+	BuildSpawnerAllowList()
+	if not Runtime.alive then return end
 
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, -6, 0, 22)
-	btn.BackgroundColor3 = baseColor
-	btn.BackgroundTransparency = tradable and 0.2 or 0.6
-	btn.Text = label
-	btn.Font = Enum.Font.SourceSans
-	btn.TextSize = 12
-	btn.TextColor3 = tradable and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(180, 180, 180)
-	btn.TextXAlignment = Enum.TextXAlignment.Left
-	btn.TextTruncate = Enum.TextTruncate.AtEnd
-	btn.Parent = spawnerScrollFrame
+	for _, entry in ipairs(WeaponCatalog) do
+		if not Runtime.alive then return end
 
-	local btnPad = Instance.new("UIPadding")
-	btnPad.PaddingLeft = UDim.new(0, 6)
-	btnPad.PaddingRight = UDim.new(0, 6)
-	btnPad.Parent = btn
+		local wKey = entry.key
+		local wData = WeaponData[wKey]
+		if not _isSpawnerAllowed(wKey) then continue end
 
-	local btnCorner = Instance.new("UICorner")
-	btnCorner.CornerRadius = UDim.new(0, 4)
-	btnCorner.Parent = btn
+		local baseColor = RarityTint[entry.rarity] or RarityTint.Common
+		local tradable = _isTradable(wData)
+		local label = entry.name .. (entry.chroma and " [Chroma]" or "")
+			.. "   (" .. entry.rarity .. " " .. entry.type .. ")"
+			.. (tradable and "" or " [LOCKED]")
 
-	btn.MouseEnter:Connect(function()
-		TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = baseColor:Lerp(Color3.fromRGB(255, 255, 255), 0.25)}):Play()
-	end)
-	btn.MouseLeave:Connect(function()
-		TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = baseColor}):Play()
-	end)
+		local btn = Instance.new("TextButton")
+		btn.Size = UDim2.new(1, -6, 0, 22)
+		btn.BackgroundColor3 = baseColor
+		btn.BackgroundTransparency = tradable and 0.2 or 0.6
+		btn.Text = label
+		btn.Font = Enum.Font.SourceSans
+		btn.TextSize = 12
+		btn.TextColor3 = tradable and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(180, 180, 180)
+		btn.TextXAlignment = Enum.TextXAlignment.Left
+		btn.TextTruncate = Enum.TextTruncate.AtEnd
+		btn.Parent = spawnerScrollFrame
 
-	btn.MouseButton1Click:Connect(function()
-		local typed = Runtime.Amount(SpawnerAmountBox.Text, nil)
-		local amt
-		if typed and typed > 0 then
-			amt = typed
-		else
-			amt = _randomAmount(entry.rarity, false)
-		end
-		SpawnItem(wKey, amt, "Weapons")
+		local btnPad = Instance.new("UIPadding")
+		btnPad.PaddingLeft = UDim.new(0, 6)
+		btnPad.PaddingRight = UDim.new(0, 6)
+		btnPad.Parent = btn
 
-		local extraMsg = ""
-		if entry.chroma then
-			local basic = _findBasicCounterpart(entry)
-			if basic then
-				local basicAmt
-				if typed and typed > 0 then
-					basicAmt = typed
-				else
-					basicAmt = _randomAmount(basic.rarity, false)
-				end
-				SpawnItem(basic.key, basicAmt, "Weapons")
-				extraMsg = (" + %s x%d"):format(basic.name, basicAmt)
-				print(("[mm2run/spawner] auto-spawned basic counterpart: %s x%d"):format(basic.name, basicAmt))
-			end
-		end
+		local btnCorner = Instance.new("UICorner")
+		btnCorner.CornerRadius = UDim.new(0, 4)
+		btnCorner.Parent = btn
 
-		spawnerStatusLabel.Text = ("Spawned %s x%d%s"):format(entry.name, amt, extraMsg)
-		spawnerStatusLabel.TextColor3 = Color3.fromRGB(96, 194, 255)
-		TweenService:Create(btn, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(27, 104, 197)}):Play()
-		task.delay(0.2, function()
+		btn.MouseEnter:Connect(function()
+			TweenService:Create(btn, TweenInfo.new(0.15), {
+				BackgroundColor3 = baseColor:Lerp(Color3.fromRGB(255, 255, 255), 0.25)
+			}):Play()
+		end)
+		btn.MouseLeave:Connect(function()
 			TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = baseColor}):Play()
 		end)
-	end)
 
-	spawnerButtons[#spawnerButtons + 1] = {button = btn, entry = entry, tradable = tradable}
-end
+		btn.MouseButton1Click:Connect(function()
+			local typed = Runtime.Amount(SpawnerAmountBox.Text, nil)
+			local amt
+			if typed and typed > 0 then
+				amt = typed
+			else
+				amt = _randomAmount(entry.rarity, false)
+			end
+			SpawnItem(wKey, amt, "Weapons")
 
+			local extraMsg = ""
+			if entry.chroma then
+				local basic = _findBasicCounterpart(entry)
+				if basic then
+					local basicAmt
+					if typed and typed > 0 then
+						basicAmt = typed
+					else
+						basicAmt = _randomAmount(basic.rarity, false)
+					end
+					SpawnItem(basic.key, basicAmt, "Weapons")
+					extraMsg = (" + %s x%d"):format(basic.name, basicAmt)
+					print(("[mm2run/spawner] auto-spawned basic counterpart: %s x%d"):format(basic.name, basicAmt))
+				end
+			end
+
+			spawnerStatusLabel.Text = ("Spawned %s x%d%s"):format(entry.name, amt, extraMsg)
+			spawnerStatusLabel.TextColor3 = Color3.fromRGB(96, 194, 255)
+			TweenService:Create(btn, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(0, 150, 100)}):Play()
+			task.delay(0.2, function()
+				TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = baseColor}):Play()
+			end)
+		end)
+
+		spawnerButtons[#spawnerButtons + 1] = {button = btn, entry = entry, tradable = tradable}
+
+		-- Не блокируем кадр при большом каталоге
+		if #spawnerButtons % 25 == 0 then task.wait() end
+	end
+
+	print(("[mm2run/spawner] built %d buttons"):format(#spawnerButtons))
+end)
 SpawnerSearchBox:GetPropertyChangedSignal("Text"):Connect(function()
 	local q = string.lower(SpawnerSearchBox.Text or "")
 	for _, info in ipairs(spawnerButtons) do
@@ -6213,10 +6262,9 @@ playersStatusLabel.Parent = playersFrame
 local playersRefreshBtn = Instance.new("TextButton")
 playersRefreshBtn.Size = UDim2.new(1, 0, 0, 22)
 playersRefreshBtn.LayoutOrder = 2
-playersRefreshBtn.BackgroundColor3 = Color3.fromRGB(20, 74, 145)
-playersRefreshBtn.BackgroundTransparency = 0.2
+playersRefreshBtn.BackgroundColor3 = Color3.fromRGB(80, 80, 130)
 playersRefreshBtn.Text = "Refresh values"
-playersRefreshBtn.Font = Enum.Font.GothamMedium
+playersRefreshBtn.Font = Enum.Font.FredokaOne
 playersRefreshBtn.TextSize = 12
 playersRefreshBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 playersRefreshBtn.Parent = playersFrame
@@ -6230,7 +6278,7 @@ playersScroll.LayoutOrder = 4
 playersScroll.BackgroundTransparency = 1
 playersScroll.BorderSizePixel = 0
 playersScroll.ScrollBarThickness = 6
-playersScroll.ScrollBarImageColor3 = Color3.fromRGB(32, 144, 255)
+playersScroll.ScrollBarImageColor3 = Color3.fromRGB(100, 100, 255)
 playersScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
 playersScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 playersScroll.Parent = playersFrame
@@ -6256,11 +6304,11 @@ local function destroyAllRows()
 	playerRows = {}
 end
 
-local IDLE_HEADER_COLOR = Color3.fromRGB(17, 34, 63)
+local IDLE_HEADER_COLOR = Color3.fromRGB(50, 50, 70)
 
 local function createPlayerRow(player)
 	local container = Instance.new("Frame")
-	container.Size = UDim2.new(1, 0, 0, 44)
+	container.Size = UDim2.new(1, 0, 0, 30)
 	container.BackgroundTransparency = 1
 	container.Parent = playersScroll
 
@@ -6278,33 +6326,32 @@ local function createPlayerRow(player)
 
 	local hStroke = Instance.new("UIStroke")
 	hStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	hStroke.Color = Color3.fromRGB(41, 116, 223)
+	hStroke.Color = Color3.fromRGB(100, 100, 180)
 	hStroke.Thickness = 1
 	hStroke.Transparency = 0.4
 	hStroke.Parent = header
 
 	local nameLabel = Instance.new("TextLabel")
-	nameLabel.Size = UDim2.new(1, -64, 0, 20)
-	nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
-	nameLabel.Position = UDim2.new(0, 8, 0, 0)
-	nameLabel.BackgroundTransparency = 1
-	nameLabel.Text = player.Name
-	nameLabel.Font = Enum.Font.GothamMedium
-	nameLabel.TextSize = 13
-	nameLabel.TextColor3 = Color3.fromRGB(232, 245, 255)
-	nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+nameLabel.Size = UDim2.new(0.6, -10, 1, 0)
+nameLabel.Position = UDim2.new(0, 8, 0, 0)
+nameLabel.BackgroundTransparency = 1
+nameLabel.Text = player.Name
+nameLabel.Font = Enum.Font.FredokaOne
+nameLabel.TextSize = 13
+nameLabel.TextColor3 = Color3.fromRGB(240, 240, 255)
+nameLabel.TextXAlignment = Enum.TextXAlignment.Left
 	nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
 	nameLabel.Parent = header
 
 	local valLabel = Instance.new("TextLabel")
-	valLabel.Size = UDim2.new(1, -64, 0, 19)
-	valLabel.Position = UDim2.new(0, 8, 0, 21)
-	valLabel.BackgroundTransparency = 1
-	valLabel.Text = "…"
-	valLabel.Font = Enum.Font.GothamMedium
-	valLabel.TextSize = 12
-	valLabel.TextColor3 = Color3.fromRGB(96, 194, 255)
-	valLabel.TextXAlignment = Enum.TextXAlignment.Left
+valLabel.Size = UDim2.new(0.4, -56, 1, 0)
+valLabel.Position = UDim2.new(0.6, 0, 0, 0)
+valLabel.BackgroundTransparency = 1
+valLabel.Text = "…"
+valLabel.Font = Enum.Font.FredokaOne
+valLabel.TextSize = 12
+valLabel.TextColor3 = Color3.fromRGB(120, 255, 160)
+valLabel.TextXAlignment = Enum.TextXAlignment.Right
 	valLabel.Parent = header
 
 	local rowBlockBtn = Instance.new("TextButton")
@@ -6417,7 +6464,7 @@ local function updatePlayerValue(row)
 	row.valLabel.Text = "~" .. FormatValue(total) .. ((info.missing > 0 or info.fallback > 0) and "*" or "")
 	row.valLabel:SetAttribute("MissingPrices", info.missing)
 	row.valLabel:SetAttribute("SnapshotPrices", info.fallback)
-	row.valLabel.TextColor3 = (total > 0) and Color3.fromRGB(96, 194, 255) or Color3.fromRGB(180, 180, 180)
+	row.valLabel.TextColor3 = (total > 0) and Color3.fromRGB(120, 255, 160) or Color3.fromRGB(180, 180, 180)
 end
 
 function RefreshPlayerValues()
@@ -7533,18 +7580,18 @@ valueStatusLabel.TextWrapped = true
 valueStatusLabel.BackgroundTransparency = 1
 valueStatusLabel.Text = "Supreme Values · Snapshot"
 valueStatusLabel.Font = Enum.Font.SourceSans
-valueStatusLabel.TextSize = 10
+valueStatusLabel.TextSize = 12
 valueStatusLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
 valueStatusLabel.TextXAlignment = Enum.TextXAlignment.Left
 valueStatusLabel.Parent = valuesFrame
 
 local resultsScroll = Instance.new("ScrollingFrame")
 resultsScroll.Size = UDim2.new(1, 0, 0, 200)
-resultsScroll.BackgroundColor3 = Color3.fromRGB(8, 15, 30)
+resultsScroll.BackgroundColor3 = Color3.fromRGB(25, 25, 35)
 resultsScroll.BackgroundTransparency = 0.3
 resultsScroll.BorderSizePixel = 0
 resultsScroll.ScrollBarThickness = 6
-resultsScroll.ScrollBarImageColor3 = Color3.fromRGB(32, 144, 255)
+resultsScroll.ScrollBarImageColor3 = Color3.fromRGB(100, 100, 255)
 resultsScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
 resultsScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 resultsScroll.Parent = valuesFrame
@@ -7576,8 +7623,8 @@ local function RenderValueResults(items)
 	if not items then return end
 	for _, item in ipairs(items) do
 		local row = Instance.new("Frame")
-		row.Size = UDim2.new(1, -6, 0, 62)
-		row.BackgroundColor3 = Color3.fromRGB(16, 30, 53)
+row.Size = UDim2.new(1, -6, 0, 40)
+row.BackgroundColor3 = Color3.fromRGB(40, 40, 55)
 		row.BackgroundTransparency = 0.2
 		row.Parent = resultsScroll
 
@@ -7586,44 +7633,41 @@ local function RenderValueResults(items)
 		rowCorner.Parent = row
 
 		local nameLbl = Instance.new("TextLabel")
-		nameLbl.Size = UDim2.new(1, -16, 0, 20)
-		nameLbl.Position = UDim2.new(0, 8, 0, 2)
-		nameLbl.BackgroundTransparency = 1
-		nameLbl.Text = tostring(item.name)
-		nameLbl.Font = Enum.Font.SourceSansSemibold
-		nameLbl.TextSize = 13
-		nameLbl.TextColor3 = Color3.fromRGB(232, 245, 255)
+nameLbl.Size = UDim2.new(0.62, -8, 0, 20)
+nameLbl.Position = UDim2.new(0, 8, 0, 2)
+nameLbl.BackgroundTransparency = 1
+nameLbl.Text = tostring(item.name)
+nameLbl.Font = Enum.Font.SourceSansSemibold
+nameLbl.TextSize = 13
+nameLbl.TextColor3 = Color3.fromRGB(240, 240, 255)
 		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
 		nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 		nameLbl.Parent = row
 
-		local metaParts = {}
-		if item.rarity then table.insert(metaParts, tostring(item.rarity)) end
-		if item.year and item.year ~= "" then table.insert(metaParts, item.year) end
-		if item.demand then table.insert(metaParts, "Demand " .. tostring(item.demand)) end
-		if item.trend then table.insert(metaParts, tostring(item.trend)) end
-		local metaLbl = Instance.new("TextLabel")
-		metaLbl.Size = UDim2.new(0.58, -8, 0, 34)
-		metaLbl.TextWrapped = true
-		metaLbl.Position = UDim2.new(0, 8, 0, 23)
-		metaLbl.BackgroundTransparency = 1
-		metaLbl.Text = table.concat(metaParts, " | ")
-		metaLbl.Font = Enum.Font.SourceSans
-		metaLbl.TextSize = 11
-		metaLbl.TextColor3 = Color3.fromRGB(139, 173, 214)
+local metaParts = {}
+if item.rarity then table.insert(metaParts, tostring(item.rarity)) end
+if item.demand then table.insert(metaParts, "Demand " .. tostring(item.demand)) end
+if item.trend then table.insert(metaParts, tostring(item.trend)) end
+local metaLbl = Instance.new("TextLabel")
+metaLbl.Size = UDim2.new(0.62, -8, 0, 16)
+metaLbl.Position = UDim2.new(0, 8, 0, 22)
+metaLbl.BackgroundTransparency = 1
+metaLbl.Text = table.concat(metaParts, " | ")
+metaLbl.Font = Enum.Font.SourceSans
+metaLbl.TextSize = 11
+metaLbl.TextColor3 = Color3.fromRGB(160, 160, 200)
 		metaLbl.TextXAlignment = Enum.TextXAlignment.Left
 		metaLbl.TextTruncate = Enum.TextTruncate.AtEnd
 		metaLbl.Parent = row
 
 		local valLbl = Instance.new("TextLabel")
-		valLbl.Size = UDim2.new(0.42, -8, 0, 38)
-		valLbl.TextWrapped = true
-		valLbl.Position = UDim2.new(0.58, 0, 0, 21)
-		valLbl.BackgroundTransparency = 1
-		valLbl.Text = FormatValue(item.value)
-		valLbl.Font = Enum.Font.GothamMedium
-		valLbl.TextSize = type(item.value) == "number" and 14 or 10
-		valLbl.TextColor3 = Color3.fromRGB(96, 194, 255)
+valLbl.Size = UDim2.new(0.38, -8, 1, 0)
+valLbl.Position = UDim2.new(0.62, 0, 0, 0)
+valLbl.BackgroundTransparency = 1
+valLbl.Text = FormatValue(item.value)
+valLbl.Font = Enum.Font.FredokaOne
+valLbl.TextSize = 14
+valLbl.TextColor3 = Color3.fromRGB(120, 255, 160)
 		valLbl.TextXAlignment = Enum.TextXAlignment.Right
 		valLbl.Parent = row
 	end
@@ -7744,36 +7788,15 @@ table.insert(Runtime.cleanup, function()
 end)
 
 -- BEGIN MM2 MENU INPUT
--- P remains the keyboard toggle.  On iPad/mobile, double-tap with ONE finger
--- in the game's top-right corner, just below the Roblox top bar.  These UIS
--- connections are independent of ScreenGui.Enabled, so the hidden menu can
--- always be reopened without adding an on-screen button or blocking touches.
+-- P / LeftControl remains the keyboard toggle. Mobile double-tap removed.
 do
 	local GuiService = game:GetService("GuiService")
 	local controller = {Gui = controlGui, connections = {}, destroyed = false}
-	local config = {
-		maxTapDuration = 0.25,
-		doubleTapInterval = 0.42,
-		maxMovement = 20,
-		maxTapDistance = 44,
-		repeatDelay = 0.40,
-		minZoneSize = 96,
-		maxZoneSize = 140,
-	}
-	local activeTouches, activeCount = {}, 0
-	local candidate, lastTap = nil, nil
-	local cooldownUntil = 0
 
 	local function connect(signal, callback)
 		local connection = signal:Connect(callback)
 		table.insert(controller.connections, connection)
 		return connection
-	end
-
-	local function resetTouches()
-		activeTouches, activeCount = {}, 0
-		candidate, lastTap = nil, nil
-		cooldownUntil = 0
 	end
 
 	function controller.Destroy()
@@ -7784,7 +7807,6 @@ do
 			pcall(function() connection:Disconnect() end)
 		end
 		controller.connections = {}
-		resetTouches()
 		if rawget(_G, "MM2MenuInputController") == controller then
 			_G.MM2MenuInputController = nil
 		end
@@ -7792,7 +7814,6 @@ do
 
 	local function toggleMenu(reason)
 		if controller.destroyed or not controlGui.Parent then return false end
-		-- Read the real state, rather than keeping a second, stale visibility flag.
 		local visible = not controlGui.Enabled
 		controlGui.Enabled = visible
 		if not visible then Drag.mode, Drag.corner = nil, nil end
@@ -7800,115 +7821,16 @@ do
 		return true
 	end
 
-	local function canGesture()
-		if controller.destroyed or not controlGui.Parent then return false end
-		if UserInputService:GetFocusedTextBox() then return false end
-		local robloxMenuOpen = false
-		pcall(function() robloxMenuOpen = GuiService.MenuIsOpen == true end)
-		return not robloxMenuOpen
-	end
-
-	local function cornerAt(position)
-		local camera = workspace.CurrentCamera
-		if not camera then return nil end
-		local viewport = camera.ViewportSize
-		if viewport.X <= 0 or viewport.Y <= 0 then return nil end
-		local insetTop, insetRight = 0, 0
-		pcall(function()
-			local topLeft, bottomRight = GuiService:GetGuiInset()
-			insetTop = math.max(0, topLeft.Y)
-			insetRight = math.max(0, bottomRight.X)
-		end)
-		local size = math.max(config.minZoneSize,
-			math.min(config.maxZoneSize, math.min(viewport.X, viewport.Y) * 0.14))
-		-- Keep the target INSIDE the game, not on the iPadOS Control Center edge.
-		local right = viewport.X - insetRight - 12
-		local top = math.max(12, insetTop + 8)
-		local bottom = math.min(viewport.Y - 12, top + size)
-		if position.X < right - size or position.X > right
-			or position.Y < top or position.Y > bottom then return nil end
-		return viewport
-	end
-
-	local function distanceSquared(a, b)
-		local dx, dy = a.X - b.X, a.Y - b.Y
-		return dx * dx + dy * dy
-	end
-
-	connect(UserInputService.TouchStarted, function(input)
-		if controller.destroyed or activeTouches[input] then return end
-		activeTouches[input] = true
-		activeCount = activeCount + 1
-		if activeCount ~= 1 or not canGesture() or os.clock() < cooldownUntil then
-			candidate, lastTap = nil, nil
-			return
-		end
-		local viewport = cornerAt(input.Position)
-		if not viewport then candidate, lastTap = nil, nil return end
-		candidate = {
-			input = input,
-			position = Vector2.new(input.Position.X, input.Position.Y),
-			startedAt = os.clock(),
-			viewportX = viewport.X,
-			viewportY = viewport.Y,
-			moved = false,
-		}
-	end)
-
-	connect(UserInputService.TouchMoved, function(input)
-		if candidate and candidate.input == input
-			and distanceSquared(input.Position, candidate.position) > config.maxMovement * config.maxMovement then
-			candidate.moved = true
-		end
-	end)
-
-	connect(UserInputService.TouchEnded, function(input)
-		if not activeTouches[input] then return end
-		activeTouches[input] = nil
-		activeCount = math.max(0, activeCount - 1)
-		local tap = candidate
-		if not tap or tap.input ~= input then return end
-		candidate = nil
-		local now = os.clock()
-		local viewport = cornerAt(input.Position)
-		if not canGesture() or activeCount ~= 0 or not viewport or tap.moved
-			or input.UserInputState == Enum.UserInputState.Cancel
-			or now - tap.startedAt > config.maxTapDuration
-			or distanceSquared(input.Position, tap.position) > config.maxMovement * config.maxMovement
-			or viewport.X ~= tap.viewportX or viewport.Y ~= tap.viewportY then
-			lastTap = nil
-			return
-		end
-		if lastTap and now - lastTap.time <= config.doubleTapInterval
-			and viewport.X == lastTap.viewportX and viewport.Y == lastTap.viewportY
-			and distanceSquared(input.Position, lastTap.position) <= config.maxTapDistance * config.maxTapDistance then
-			lastTap = nil
-			cooldownUntil = now + config.repeatDelay
-			toggleMenu("top-right double-tap")
-		else
-			lastTap = {
-				time = now,
-				position = Vector2.new(input.Position.X, input.Position.Y),
-				viewportX = viewport.X,
-				viewportY = viewport.Y,
-			}
-		end
-	end)
-
-	-- Prevent stale taps after opening Control Center, backgrounding Roblox,
-	-- destroying the GUI or re-running this script.  No per-frame polling.
-	connect(UserInputService.WindowFocusReleased, resetTouches)
 	pcall(function() connect(controlGui.Destroying, controller.Destroy) end)
 
 	connect(UserInputService.InputBegan, function(input, gameProcessed)
 		if controller.destroyed or gameProcessed or UserInputService:GetFocusedTextBox() then return end
 		local key = input.KeyCode
 
-		if key == Enum.KeyCode.P then
-			resetTouches()
-			toggleMenu("P")
+		if key == Enum.KeyCode.LeftControl then
+			toggleMenu("LeftControl")
 
-		elseif key == Enum.KeyCode.M then
+		elseif key == Enum.KeyCode.E then
 			local ok, err = pcall(StartTrade)
 			print(ok and "[mm2run] trade started (M)" or ("[mm2run] start trade failed: " .. tostring(err)))
 
@@ -7920,11 +7842,11 @@ do
 			local ok, err = pcall(function() AddRandomPricedWeapon("small") end)
 			if not ok then warn("[mm2run/random] C failed: " .. tostring(err)) end
 
-		elseif key == Enum.KeyCode.B then
+		elseif key == Enum.KeyCode.R then
 			local ok, accepted = pcall(AcceptTheirOfferAction)
 			if ok and accepted then print("[mm2run] offer accepted (B)") end
 
-		elseif key == Enum.KeyCode.V then
+		elseif key == Enum.KeyCode.Z then
 			local ok, err = pcall(function()
 				local selected = Players:FindFirstChild(tostring(TradeTable.Player2.Player or ""))
 				if selected then
@@ -7936,7 +7858,7 @@ do
 			end)
 			if not ok then warn("[mm2run] V failed: " .. tostring(err)) end
 
-		elseif key == Enum.KeyCode.Z then
+		elseif key == Enum.KeyCode.X then
 			local ok, err = pcall(UseRecentTradePartner)
 			if not ok then warn("[mm2run/recent] Z failed: " .. tostring(err)) end
 
@@ -7947,8 +7869,7 @@ do
 	end)
 
 	_G.MM2MenuInputController = controller
-	print("[mm2run] Hotkeys: P=GUI | M=Trade | N=Random 50-20k | C=Small 50-500 | B=Accept | V=Block | Z=Recent | Q=Wear")
-	print("[mm2run] iPad/mobile: double-tap the TOP-RIGHT game corner below the top bar to hide/show the menu")
+	print("[mm2run] Hotkeys: LeftControl=GUI | M=Trade | N=Random 50-20k | C=Small 50-500 | R=Accept | Z=Block | X=Recent | Q=Wear")
 end
 -- END MM2 MENU INPUT
 

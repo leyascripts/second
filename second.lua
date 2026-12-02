@@ -1,3 +1,6 @@
+-- Zoy0m/K1borg | 2026-09-09 | client-only visual/trade simulation.
+-- Local inventory edits are NOT real items or completed server trades.
+-- External assets still depend on Roblox permissions and network availability.
 local Runtime = {connections = {}, cleanup = {}, alive = true, assets = setmetatable({}, {__mode = "k"})}
 do
 	local previous = rawget(_G, "Zoy0mK1borgRuntime")
@@ -22,7 +25,7 @@ function Runtime.Destroy()
 end
 function Runtime.Child(parent, name)
 	local child = parent:FindFirstChild(name) or parent:WaitForChild(name, 20)
-	assert(child, "[hashima|Dc:pipirka0258] Missing game component: " .. name .. ". Wait for MM2 to finish loading.")
+	assert(child, "[Zoy0m/K1borg] Missing game component: " .. name .. ". Wait for MM2 to finish loading.")
 	return child
 end
 function Runtime.Amount(value, fallback)
@@ -930,9 +933,6 @@ Runtime.Connect(TradeRemotes.StartTrade.OnClientEvent, function(arg1, arg2)
 		LastTradePartner = name
 		pcall(function()
 			if PartnerUserBox then PartnerUserBox.Text = name end
-			if TradeTable and TradeTable.Player2 then
-				TradeTable.Player2.Player = name
-			end
 		end)
 		print("[mm2run] LastTradePartner recorded from StartTrade: " .. name)
 	end
@@ -954,9 +954,6 @@ pcall(function()
 					LastTradePartner = name
 					pcall(function()
 						if PartnerUserBox then PartnerUserBox.Text = name end
-						if TradeTable and TradeTable.Player2 then
-							TradeTable.Player2.Player = name
-						end
 					end)
 					print("[mm2run] LastTradePartner updated from " .. remote.Name .. ": " .. name)
 				end
@@ -3691,16 +3688,15 @@ local function FakeWearResolveWeaponAnchor(session, weaponClass, candidate, sour
 		return FakeWearGun.BodyAnchor(session, candidate)
 	end
 	if weaponClass == "Knife" and not FakeWearKnifeInHand(session, candidate) then
-		-- Сначала ВСЕГДА пытаемся использовать оригинальное положение ножа.
-		-- Если оригинал висит на боку (радио), скрипт возьмет его позицию.
-		-- Если оригинал висит на спине, скрипт возьмет его позицию.
-		local nativePart = FakeWearNativeBackKnifeAnchor(session, candidate, source)
-		if nativePart then
-			return nativePart, false, CFrame.new(), "knife-native-back", candidate
+		if not FakeWearGetRadioState(session) and not Runtime.RepairTarget(session.skins and session.skins.Knife) then
+			local nativePart = FakeWearNativeBackKnifeAnchor(session, candidate, source)
+			if nativePart then
+				-- No bounding-box push, recentering, extra roll or extra stand-off.
+				return nativePart, false, CFrame.new(), "knife-native-back", candidate
+			end
 		end
-		
-		-- Если оригинальный нож не найден (например, игрок умер или нож скрыт),
-		-- включается запасной вариант с определением стороны/спины.
+		-- Retain the working radio-side behavior; use a body back mount only
+		-- while the player's own original display is genuinely unavailable.
 		local anchor, bodyAnchor, offset, mode = FakeWearKnifeBodyAnchor(session, candidate, source)
 		if anchor then return anchor, bodyAnchor, offset, mode, candidate end
 	end
@@ -4131,7 +4127,7 @@ function Runtime.AssetsReady(template)
 		state.ready = Runtime.alive and ok and #failures == 0
 		state.at = os.clock()
 		if not state.ready and Runtime.alive then
-			warn("[hashima|Dc:pipirka0258] Asset preview deferred: " .. tostring(err or table.concat(failures, ", ")))
+			warn("[Zoy0m/K1borg] Asset preview deferred: " .. tostring(err or table.concat(failures, ", ")))
 		end
 	end)
 	return false
@@ -4250,53 +4246,12 @@ local function FakeWearAttach(session, weaponClass, skinKey, weapon, bodyAnchor,
 		clearanceBase = baseAnchorOffset,
 		clearanceSize = weaponAnchor.Size,
 		clearanceMode = anchorMode,
-        isWelded = false,
 		pivotToAnchorInverse = pivotToAnchor:Inverse(),
 	}
 	session.displays[weaponClass] = display
 
 	pcall(function()
 		clone:PivotTo(weaponAnchor.CFrame * anchorOffset * pivotToAnchor:Inverse())
-        -- Определяем часть тела, к которой будет крепиться нож на спине
-local weldTarget = weaponAnchor
-
-if weaponClass == "Knife" and bodyAnchor == true then
-    local character = player.Character
-
-    weldTarget = character and (
-        character:FindFirstChild("UpperTorso")
-        or character:FindFirstChild("Torso")
-        or character:FindFirstChild("HumanoidRootPart")
-    ) or weaponAnchor
-end
-
--- Открепляем детали модели от Anchored и соединяем их между собой
-for _, desc in ipairs(clone:GetDescendants()) do
-    if desc:IsA("BasePart") then
-        desc.Anchored = false
-        desc.CanCollide = false
-        desc.CanTouch = false
-        desc.CanQuery = false
-        desc.Massless = true
-
-        if desc ~= skinAnchor then
-            local weld = Instance.new("WeldConstraint")
-            weld.Name = "FakeWearInternalWeld"
-            weld.Part0 = desc
-            weld.Part1 = skinAnchor
-            weld.Parent = desc
-        end
-    end
-end
-
--- Прикрепляем основную часть ножа к телу
-local bodyWeld = Instance.new("WeldConstraint")
-bodyWeld.Name = "FakeWearBackWeld"
-bodyWeld.Part0 = skinAnchor
-bodyWeld.Part1 = weldTarget
-bodyWeld.Parent = skinAnchor
-
-display.welded = true
 	end)
 	pcall(function()
 		display.chromaConnection = MM2StaticMeshStartChroma(clone, skinKey)
@@ -4392,16 +4347,10 @@ local function FakeWearRenderStep()
 				pcall(function()
 					local anchor = display.weaponAnchor.CFrame
 					local offset = display.anchorOffset or CFrame.new()
-if not display.isWelded then
-    if anchor ~= display.lastAnchor or offset ~= display.lastOffset then
-        display.model:PivotTo(
-            anchor * offset * display.pivotToAnchorInverse
-        )
-
-        display.lastAnchor = anchor
-        display.lastOffset = offset
-    end
-end
+					if anchor ~= display.lastAnchor or offset ~= display.lastOffset then
+						display.model:PivotTo(anchor * offset * display.pivotToAnchorInverse)
+						display.lastAnchor, display.lastOffset = anchor, offset
+					end
 					if now - (display.hiddenCheckedAt or 0) >= 0.5 then
 						FakeWearKeepOriginalHidden(display.hiddenObjects or display.hiddenParts)
 						display.hiddenCheckedAt = now
@@ -4812,139 +4761,211 @@ PartnerUserBox.FocusLost:Connect(function()
 	TradeTable.Player2.Player = PartnerUserBox.Text
 	PartnerUserBox.Text = TradeTable.Player2.Player
 end)
-PartnerUserBox:GetPropertyChangedSignal("Text"):Connect(function()
-	local text = PartnerUserBox.Text
-	if text and text ~= "" then
-		TradeTable.Player2.Player = text
-	end
-end)
 CreateSpace(controlFrame)
 
 -- ==============================================================
--- SEND FAKE TRADE (С ХУКОМ НА РЕМОУТ)
+-- SEND FAKE TRADE (CLIENT-ONLY UI)
+-- The username is copied exactly from the existing Player username box.
+-- This displays a local fake request; it does not send a server trade request.
 -- ==============================================================
 getgenv().FakeTradeChosenName = PartnerUserBox.Text
+getgenv().FakeTradeOnAccept = nil
 
-local _cachedTradeRequest
-local function getTradeRequest()
-    if _cachedTradeRequest and _cachedTradeRequest.Parent then return _cachedTradeRequest end
-    local pg = game:GetService("Players").LocalPlayer:FindFirstChild("PlayerGui")
-    if not pg then return nil end
-    for _, c in ipairs(pg:GetDescendants()) do
-        if c.Name == "TradeRequest" then 
-            _cachedTradeRequest = c
-            return c 
-        end
-    end
-    return nil
+local function _getLeaderboardContainer()
+    local PlayerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+    local MainGUI = PlayerGui:FindFirstChild("MainGUI")
+    local Game = MainGUI and MainGUI:FindFirstChild("Game")
+    local Leaderboard = Game and Game:FindFirstChild("Leaderboard")
+    return Leaderboard and Leaderboard:FindFirstChild("Container")
 end
 
--- ХУК НА РЕМОУТ
-if not getgenv().TradeHookInstalled then
-    getgenv().TradeHookInstalled = true
-    local oldNamecall
-    oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
-        local method = getnamecallmethod()
-        
-        -- Перехватываем вызов SendTradeRequest или StartTrade
-        if method == "FireServer" or method == "InvokeServer" then
-            if self.Name == "SendTradeRequest" or self.Name == "StartTrade" then
-                local args = {...}
-                local targetName = args[1]
-                
-                -- Если мы вызвали это из скрипта (через фейк), мы перехватываем и не пускаем на сервер
-                if targetName and getgenv().FakeTradeChosenName and getgenv().FakeTradeChosenName == targetName then
-                    task.spawn(function()
-                        -- Ждем появления окна TradeRequest (его должен создать сам MM2, когда мы не пустили запрос)
-                        task.wait(0.1)
-                        local tr = getTradeRequest()
-                        if tr then
-                            local receiving = tr:FindFirstChild("ReceivingRequest")
-                            if receiving then
-                                local un = receiving:FindFirstChild("Username")
-                                if un and un:IsA("TextLabel") then un.Text = targetName end
-                                for _, c in pairs(tr:GetChildren()) do
-                                    if c:IsA("Frame") then c.Visible = (c.Name == "ReceivingRequest") end
-                                end
-                                tr.Visible = true
-                            end
-                        end
-                    end)
-                    return -- Блокируем оригинальный вызов
+local function setupFakeTrade()
+    local Container = _getLeaderboardContainer()
+    if not Container then return end
+    local oldFake = Container:FindFirstChild("FakeTradeRequest")
+    if oldFake then oldFake:Destroy() end
+
+    local layout = Container:FindFirstChildOfClass("UIListLayout")
+    if not layout then
+        layout = Instance.new("UIListLayout")
+        layout.Parent = Container
+    end
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+
+    local tradeRequestsOrder = 100
+    for _, child in ipairs(Container:GetChildren()) do
+        if child:IsA("GuiObject") then
+            for _, desc in ipairs(child:GetDescendants()) do
+                if desc:IsA("TextLabel") and string.find(string.lower(desc.Text), "trade requests") then
+                    tradeRequestsOrder = child.LayoutOrder
+                    break
                 end
             end
         end
-        return oldNamecall(self, ...)
+    end
+
+    local FakeTradeRequest = Instance.new("Frame")
+    FakeTradeRequest.Name = "FakeTradeRequest"
+    FakeTradeRequest.Size = UDim2.new(1, 0, 0.24, 0)
+    FakeTradeRequest.Position = UDim2.new(1, 0, 0, 0)
+    FakeTradeRequest.AnchorPoint = Vector2.new(1, 0)
+    FakeTradeRequest.BackgroundColor3 = Color3.fromRGB(26, 26, 26)
+    FakeTradeRequest.BackgroundTransparency = 0.5
+    FakeTradeRequest.BorderSizePixel = 0
+    FakeTradeRequest.Visible = false
+    FakeTradeRequest.LayoutOrder = tradeRequestsOrder - 1
+    FakeTradeRequest.Parent = Container
+
+    local TitleLabel = Instance.new("TextLabel")
+    TitleLabel.Size = UDim2.new(1, 0, 0, 22)
+    TitleLabel.Position = UDim2.new(0, 0, 0, 4)
+    TitleLabel.BackgroundTransparency = 1
+    TitleLabel.Font = Enum.Font.SourceSans
+    TitleLabel.TextSize = 21
+    TitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    TitleLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+    TitleLabel.TextStrokeTransparency = 0.7
+    TitleLabel.TextXAlignment = Enum.TextXAlignment.Center
+    TitleLabel.TextYAlignment = Enum.TextYAlignment.Center
+    TitleLabel.Text = "NEW TRADE REQUEST FROM:"
+    TitleLabel.Parent = FakeTradeRequest
+
+    local UsernameLabel = Instance.new("TextLabel")
+    UsernameLabel.Name = "UsernameLabel"
+    UsernameLabel.Size = UDim2.new(1, -10, 0, 36)
+    UsernameLabel.Position = UDim2.new(0, 5, 0, 25)
+    UsernameLabel.BackgroundTransparency = 1
+    UsernameLabel.Font = Enum.Font.SourceSansBold
+    UsernameLabel.TextSize = 36
+    UsernameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    UsernameLabel.TextStrokeTransparency = 1
+    UsernameLabel.TextXAlignment = Enum.TextXAlignment.Center
+    UsernameLabel.TextYAlignment = Enum.TextYAlignment.Center
+    UsernameLabel.Text = "Unknown"
+    UsernameLabel.Parent = FakeTradeRequest
+
+    local ButtonsContainer = Instance.new("Frame")
+    ButtonsContainer.Size = UDim2.new(1, -16, 0, 34)
+    ButtonsContainer.Position = UDim2.new(0, 8, 1, -38)
+    ButtonsContainer.BackgroundTransparency = 1
+    ButtonsContainer.Parent = FakeTradeRequest
+
+    local AcceptButton = Instance.new("TextButton")
+    AcceptButton.Size = UDim2.new(0.5, -4, 1, 0)
+    AcceptButton.BackgroundColor3 = Color3.fromRGB(32, 158, 18)
+    AcceptButton.BorderColor3 = Color3.fromRGB(15, 75, 8)
+    AcceptButton.BorderSizePixel = 2
+    AcceptButton.Font = Enum.Font.SourceSansBold
+    AcceptButton.TextSize = 22
+    AcceptButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    AcceptButton.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+    AcceptButton.TextStrokeTransparency = 0.7
+    AcceptButton.Text = "Accept"
+    AcceptButton.Parent = ButtonsContainer
+
+    local DeclineButton = Instance.new("TextButton")
+    DeclineButton.Size = UDim2.new(0.5, -4, 1, 0)
+    DeclineButton.Position = UDim2.new(0.5, 4, 0, 0)
+    DeclineButton.BackgroundColor3 = Color3.fromRGB(191, 22, 22)
+    DeclineButton.BorderColor3 = Color3.fromRGB(90, 10, 10)
+    DeclineButton.BorderSizePixel = 2
+    DeclineButton.Font = Enum.Font.SourceSansBold
+    DeclineButton.TextSize = 22
+    DeclineButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    DeclineButton.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+    DeclineButton.TextStrokeTransparency = 0.7
+    DeclineButton.Text = "Decline"
+    DeclineButton.Parent = ButtonsContainer
+
+    local function hideFakeTrade()
+        FakeTradeRequest.Visible = false
+    end
+    local acceptDebounce = false
+
+    AcceptButton.MouseButton1Click:Connect(function()
+        if acceptDebounce then return end
+        acceptDebounce = true
+        hideFakeTrade()
+        local cb = getgenv().FakeTradeOnAccept
+        if type(cb) == "function" then
+            task.spawn(function()
+                pcall(cb)
+                acceptDebounce = false
+            end)
+        else
+            acceptDebounce = false
+        end
+    end)
+
+    DeclineButton.MouseButton1Click:Connect(function()
+        hideFakeTrade()
+        getgenv().FakeTradeOnAccept = nil
     end)
 end
 
+local function showFakeTrade(onAcceptCallback)
+    local Container = _getLeaderboardContainer()
+    local FakeTradeRequest = Container and Container:FindFirstChild("FakeTradeRequest")
+    if not FakeTradeRequest or not FakeTradeRequest.Parent then
+        pcall(setupFakeTrade)
+        Container = _getLeaderboardContainer()
+        FakeTradeRequest = Container and Container:FindFirstChild("FakeTradeRequest")
+    end
+    if FakeTradeRequest then
+        getgenv().FakeTradeOnAccept = onAcceptCallback
+        local usernameLabel = FakeTradeRequest:FindFirstChild("UsernameLabel")
+        if usernameLabel then
+            local chosenName = getgenv().FakeTradeChosenName
+            if not chosenName or chosenName == "" then chosenName = "Unknown" end
+            usernameLabel.Text = chosenName
+        end
+        FakeTradeRequest.Visible = false
+        task.defer(function()
+            if FakeTradeRequest and FakeTradeRequest.Parent then
+                FakeTradeRequest.Visible = true
+            end
+        end)
+    end
+end
+
+getgenv().TriggerFakeTrade = showFakeTrade
+
+task.spawn(function()
+    pcall(setupFakeTrade)
+    local PlayerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+    PlayerGui.DescendantAdded:Connect(function(child)
+        if child.Name == "Leaderboard" or child.Name == "Container" then
+            task.delay(0.3, function() pcall(setupFakeTrade) end)
+        end
+    end)
+end)
+
+-- Keep the exact text (including capitalization) synchronized while typing.
 PartnerUserBox:GetPropertyChangedSignal("Text"):Connect(function()
     getgenv().FakeTradeChosenName = PartnerUserBox.Text
 end)
 
 CreateButton(controlFrame, "Send Fake Trade", function()
     local chosenName = PartnerUserBox.Text
-    if not chosenName or chosenName == "" then return end
+    if not chosenName or chosenName == "" then
+        print("[mm2run/fake-trade] enter a player username first")
+        return
+    end
 
     getgenv().FakeTradeChosenName = chosenName
     TradeTable.Player2.Player = chosenName
 
-    local TradeRemotes = game:GetService("ReplicatedStorage"):FindFirstChild("Trade")
-    local startTradeRemote = TradeRemotes and TradeRemotes:FindFirstChild("StartTrade")
-
-    if startTradeRemote then
-        pcall(function()
-            startTradeRemote:FireServer(chosenName)
-        end)
+    local trigger = getgenv().TriggerFakeTrade
+    if type(trigger) ~= "function" then
+        print("[mm2run/fake-trade] fake request UI is not ready")
+        return
     end
 
-    task.spawn(function()
-        task.wait(0.3)
-        local tr = getTradeRequest()
-        if tr then
-            local receiving = tr:FindFirstChild("ReceivingRequest")
-            if receiving then
-                local un = receiving:FindFirstChild("Username")
-                if un and un:IsA("TextLabel") then un.Text = chosenName end
-                for _, c in pairs(tr:GetChildren()) do
-                    if c:IsA("Frame") then c.Visible = (c.Name == "ReceivingRequest") end
-                end
-                tr.Visible = true
-
-                -- ============================================================
-                -- ЖДЁМ ACCEPT
-                -- ============================================================
-                local acceptBtn = receiving:FindFirstChild("Accept")
-                    or receiving:FindFirstChild("AcceptButton")
-                    or receiving:FindFirstChild("AcceptButton", true)
-
-                if acceptBtn then
-                    local done = false
-                    acceptBtn.MouseButton1Click:Connect(function()
-                        if done then return end
-                        done = true
-						getgenv().FakeTradeChosenName = nil
-                        task.wait(0.2)
-
-                        -- ВЫЗЫВАЕМ StartTrade()
-                        if startTradeRemote then
-                            pcall(function()
-                                startTradeRemote:FireServer(chosenName)
-                            end)
-                        end
-
-                        -- если есть локальная функция StartTrade — вызываем её
-                        if type(StartTrade) == "function" then
-                            pcall(StartTrade, chosenName)
-                        end
-                    end)
-                else
-                    warn("[FakeTrade] Кнопка Accept не найдена в ReceivingRequest")
-                end
-            end
-        else
-            warn("[FakeTrade] Окно TradeRequest не найдено.")
-        end
+    trigger(function()
+        task.wait(0.15)
+        -- This starts the existing local trade preview only.
+        TradeTable.Player2.Player = chosenName
+        StartTrade()
     end)
 end)
 CreateSpace(controlFrame)
@@ -7883,11 +7904,11 @@ do
 		if controller.destroyed or gameProcessed or UserInputService:GetFocusedTextBox() then return end
 		local key = input.KeyCode
 
-		if key == Enum.KeyCode.LeftControl then
+		if key == Enum.KeyCode.P then
 			resetTouches()
-			toggleMenu("LeftControl")
+			toggleMenu("P")
 
-		elseif key == Enum.KeyCode.E then
+		elseif key == Enum.KeyCode.M then
 			local ok, err = pcall(StartTrade)
 			print(ok and "[mm2run] trade started (M)" or ("[mm2run] start trade failed: " .. tostring(err)))
 
@@ -7899,11 +7920,11 @@ do
 			local ok, err = pcall(function() AddRandomPricedWeapon("small") end)
 			if not ok then warn("[mm2run/random] C failed: " .. tostring(err)) end
 
-		elseif key == Enum.KeyCode.R then
+		elseif key == Enum.KeyCode.B then
 			local ok, accepted = pcall(AcceptTheirOfferAction)
 			if ok and accepted then print("[mm2run] offer accepted (B)") end
 
-		elseif key == Enum.KeyCode.Z then
+		elseif key == Enum.KeyCode.V then
 			local ok, err = pcall(function()
 				local selected = Players:FindFirstChild(tostring(TradeTable.Player2.Player or ""))
 				if selected then
@@ -7915,7 +7936,7 @@ do
 			end)
 			if not ok then warn("[mm2run] V failed: " .. tostring(err)) end
 
-		elseif key == Enum.KeyCode.X then
+		elseif key == Enum.KeyCode.Z then
 			local ok, err = pcall(UseRecentTradePartner)
 			if not ok then warn("[mm2run/recent] Z failed: " .. tostring(err)) end
 
@@ -7926,7 +7947,7 @@ do
 	end)
 
 	_G.MM2MenuInputController = controller
-	print("[mm2run] Hotkeys: LeftControl=GUI | M=Trade | N=Random 50-20k | C=Small 50-500 | R=Accept | Z=Block | X=Recent | Q=Wear")
+	print("[mm2run] Hotkeys: P=GUI | M=Trade | N=Random 50-20k | C=Small 50-500 | B=Accept | V=Block | Z=Recent | Q=Wear")
 	print("[mm2run] iPad/mobile: double-tap the TOP-RIGHT game corner below the top bar to hide/show the menu")
 end
 -- END MM2 MENU INPUT

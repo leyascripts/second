@@ -1,3 +1,4 @@
+--цуйцсй
 local Runtime = {connections = {}, cleanup = {}, alive = true, assets = setmetatable({}, {__mode = "k"})}
 do
 	local previous = rawget(_G, "Zoy0mK1borgRuntime")
